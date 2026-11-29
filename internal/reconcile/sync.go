@@ -106,8 +106,12 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 	}
 	failedStacks, err := r.deployStacks(ctx, toDeploy, deploymentOrder(toDeploy, startupOrder))
 	level := slog.LevelInfo
-	if loadFailures > 0 || len(failedStacks) > 0 {
+	switch {
+	case loadFailures > 0 || len(failedStacks) > 0:
 		level = slog.LevelWarn
+	case len(toDeploy) == 0:
+		// Nothing was attempted; a no-op pass is only interesting when debugging.
+		level = slog.LevelDebug
 	}
 	slog.Log(ctx, level, "Stack deployment summary",
 		"deployed", len(toDeploy)-len(failedStacks),

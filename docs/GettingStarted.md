@@ -282,7 +282,7 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-A successful sync logs a `Stack deployment summary` with counts for deployed, failed, and skipped stacks.
+A sync that deploys or fails logs a `Stack deployment summary` with counts for deployed, failed, and skipped stacks. A sync with nothing to deploy logs it at debug level.
 
 ## Troubleshooting
 
