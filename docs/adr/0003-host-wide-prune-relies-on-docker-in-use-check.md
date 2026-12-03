@@ -10,4 +10,4 @@
 
 ## Consequences
 
-Pulled but unused images belonging to non-ComposeFlux workloads are removed. A stack that is down when pruning runs has its images removed and re-pulled on next deploy.
+Pulled but unused images belonging to non-ComposeFlux workloads are removed. A stack that is down when pruning runs has its images removed and re-pulled on next deploy. Stack removal is also host-wide: two ComposeFlux instances on one Docker host would remove each other's stacks, so each instance needs its own host.

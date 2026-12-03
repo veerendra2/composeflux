@@ -3,6 +3,7 @@ package dockercompose
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
@@ -146,6 +147,20 @@ var _ = Describe("client", func() {
 			attrs := recordAttrs(logs.records[len(logs.records)-1])
 			Expect(attrs).To(HaveKeyWithValue("image_records_deleted", "3"))
 			Expect(attrs).To(HaveKeyWithValue("space_reclaimed", units.HumanSize(1<<30)))
+		})
+
+		It("logs untag-only image removal at info level", func() {
+			logs := captureLogs()
+			docker.EXPECT().ImagePrune(ctx, gomock.Any()).Return(mobyClient.ImagePruneResult{
+				Report: image.PruneReport{ImagesDeleted: []image.DeleteResponse{{Untagged: "app:old"}}},
+			}, nil)
+			docker.EXPECT().VolumePrune(ctx, gomock.Any()).Return(mobyClient.VolumePruneResult{}, nil)
+			docker.EXPECT().NetworkPrune(ctx, gomock.Any()).Return(mobyClient.NetworkPruneResult{}, nil)
+			docker.EXPECT().BuildCachePrune(ctx, gomock.Any()).Return(mobyClient.BuildCachePruneResult{}, nil)
+
+			Expect(c.Prune(ctx)).To(Succeed())
+
+			Expect(logs.records[len(logs.records)-1].Level).To(Equal(slog.LevelInfo))
 		})
 
 		It("continues after individual prune failures and returns every error", func() {

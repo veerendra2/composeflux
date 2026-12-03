@@ -15,7 +15,7 @@ The loaded form of a **Stack** as the Compose SDK sees it. Its name always equal
 _Avoid_: Using "project" for the directory itself
 
 **Stack Path**:
-The flat, one-level directory inside the **Local Git Repository** that one ComposeFlux instance reconciles. One instance owns exactly one **Stack Path**; several instances can share a repository with different **Stack Paths**.
+The flat, one-level directory inside the **Local Git Repository** that one ComposeFlux instance reconciles. One ComposeFlux instance owns exactly one **Stack Path** and needs its own Docker host. Several instances may share a repository with different **Stack Paths**, but not a Docker host, because each removes managed **Stacks** that are absent from its own **Stack Path**.
 _Avoid_: Stacks directory, root dir
 
 **Stack Configuration**:

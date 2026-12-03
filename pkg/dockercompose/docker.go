@@ -16,6 +16,8 @@ func (c *client) Prune(ctx context.Context) error {
 	var errs []error
 	var reclaimed uint64
 	var imageRecords, volumes, networks, cacheEntries int
+	// Untag-only removals leave imageRecords and reclaimed at zero but are still work done.
+	var imageUntagged bool
 
 	// All unused images, tagged or untagged. Docker keeps any image a container uses.
 	imageResult, err := c.docker.ImagePrune(ctx, mobyClient.ImagePruneOptions{
@@ -32,6 +34,7 @@ func (c *client) Prune(ctx context.Context) error {
 				imageRecords++
 			}
 		}
+		imageUntagged = len(imageResult.Report.ImagesDeleted) > 0
 		reclaimed += imageResult.Report.SpaceReclaimed
 	}
 
@@ -71,7 +74,7 @@ func (c *client) Prune(ctx context.Context) error {
 		"failed_resources", len(errs),
 	}
 	switch {
-	case len(errs) == 0 && imageRecords+volumes+networks+cacheEntries == 0 && reclaimed == 0:
+	case len(errs) == 0 && !imageUntagged && imageRecords+volumes+networks+cacheEntries == 0 && reclaimed == 0:
 		slog.Debug("No Docker resources to prune", attrs...)
 	case len(errs) == 0:
 		slog.Info("Pruned Docker resources", attrs...)
