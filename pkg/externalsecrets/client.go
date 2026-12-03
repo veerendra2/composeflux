@@ -1,4 +1,4 @@
-package remotesecrets
+package externalsecrets
 
 import (
 	"context"
@@ -18,18 +18,18 @@ type Client interface {
 	Close()
 }
 
-// Configured reports whether any remote secrets provider configuration is present.
+// Configured reports whether any external secrets provider configuration is present.
 func (c Config) Configured() bool {
 	return c.Bitwarden.configured() || c.Infisical.configured()
 }
 
-// Provider returns and validates the configured remote secrets provider.
+// Provider returns and validates the configured external secrets provider.
 func (c Config) Provider() (string, error) {
 	bitwardenConfigured := c.Bitwarden.configured()
 	infisicalConfigured := c.Infisical.configured()
 
 	if bitwardenConfigured && infisicalConfigured {
-		return "", fmt.Errorf("multiple remote secrets providers configured: bitwarden and infisical")
+		return "", fmt.Errorf("multiple external secrets providers configured: bitwarden and infisical")
 	}
 	if bitwardenConfigured {
 		if err := c.Bitwarden.validate(); err != nil {
@@ -46,7 +46,7 @@ func (c Config) Provider() (string, error) {
 	return "", nil
 }
 
-// New creates a remote secrets client based on the configured provider.
+// New creates an external secrets client based on the configured provider.
 // It returns nil, nil when no provider is configured.
 func New(ctx context.Context, cfg Config) (Client, error) {
 	provider, err := cfg.Provider()
@@ -62,6 +62,6 @@ func New(ctx context.Context, cfg Config) (Client, error) {
 	case "infisical":
 		return NewInfisicalClient(ctx, cfg.Infisical)
 	default:
-		return nil, fmt.Errorf("unsupported remote secrets provider: %s", provider)
+		return nil, fmt.Errorf("unsupported external secrets provider: %s", provider)
 	}
 }

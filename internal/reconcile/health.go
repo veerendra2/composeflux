@@ -78,7 +78,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 
 			loaded, err := r.loadProjectWithSecrets(ctx, repoPath, composeCfg, sharedSecrets)
 			if err != nil {
-				if errors.Is(err, errLocalSecrets) {
+				if errors.Is(err, errEncryptedSecrets) {
 					return err
 				}
 				r.healthFailCounts[stackName]++

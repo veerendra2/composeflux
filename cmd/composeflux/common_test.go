@@ -21,8 +21,8 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/veerendra2/composeflux/internal/reconcile"
+	"github.com/veerendra2/composeflux/pkg/externalsecrets"
 	"github.com/veerendra2/composeflux/pkg/gitrepo"
-	"github.com/veerendra2/composeflux/pkg/remotesecrets"
 )
 
 var validReconciler = reconcile.Config{StackPath: "stacks", ConfigFile: "stack.yml", GitInterval: time.Minute}
@@ -39,12 +39,12 @@ var _ = DescribeTable("CommonConfig.Validate",
 		}
 	},
 	Entry("valid configuration", CommonConfig{Reconciler: validReconciler}, ""),
-	Entry("deploy key with remote secrets", CommonConfig{
-		Reconciler:    validReconciler,
-		Source:        gitrepo.Config{DeployKeySecretRef: "deploy-key"},
-		RemoteSecrets: remotesecrets.Config{Infisical: remotesecrets.InfisicalConfig{ClientID: "id"}},
+	Entry("deploy key with external secrets", CommonConfig{
+		Reconciler:      validReconciler,
+		Source:          gitrepo.Config{DeployKeySecretRef: "deploy-key"},
+		ExternalSecrets: externalsecrets.Config{Infisical: externalsecrets.InfisicalConfig{ClientID: "id"}},
 	}, ""),
-	Entry("deploy key without remote secrets", CommonConfig{
+	Entry("deploy key without external secrets", CommonConfig{
 		Reconciler: validReconciler,
 		Source:     gitrepo.Config{DeployKeySecretRef: "deploy-key"},
 	}, "--deploy-key-secret-ref requires Bitwarden or Infisical credentials"),
@@ -53,19 +53,19 @@ var _ = DescribeTable("CommonConfig.Validate",
 
 var _ = Describe("writeDeployKey", func() {
 	var (
-		secrets *MockRemoteSecretsClient
+		secrets *MockExternalSecretsClient
 		cfg     *CommonConfig
 	)
 
 	BeforeEach(func() {
-		secrets = NewMockRemoteSecretsClient(gomock.NewController(GinkgoT()))
+		secrets = NewMockExternalSecretsClient(gomock.NewController(GinkgoT()))
 		cfg = &CommonConfig{Source: gitrepo.Config{
 			DeployKeySecretRef: "deploy-key",
 			SSHKeyPath:         filepath.Join(GinkgoT().TempDir(), ".ssh", "id_ed25519"),
 		}}
 	})
 
-	It("requires a remote secrets client", func() {
+	It("requires an external secrets client", func() {
 		Expect(cfg.writeDeployKey(nil)).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
 	})
 
@@ -154,21 +154,21 @@ var _ = Describe("client initialization", func() {
 				Expect(cleanup).To(BeNil())
 			}
 		},
-		Entry("multiple remote secret providers", func(c *CommonConfig) {
-			c.RemoteSecrets = remotesecrets.Config{
-				Bitwarden: remotesecrets.BitwardenConfig{AccessToken: "t", OrgID: "o", ProjectID: "p"},
-				Infisical: remotesecrets.InfisicalConfig{ClientID: "id", ClientSecret: "s", Environment: "e", ProjectID: "p"},
+		Entry("multiple external secret providers", func(c *CommonConfig) {
+			c.ExternalSecrets = externalsecrets.Config{
+				Bitwarden: externalsecrets.BitwardenConfig{AccessToken: "t", OrgID: "o", ProjectID: "p"},
+				Infisical: externalsecrets.InfisicalConfig{ClientID: "id", ClientSecret: "s", Environment: "e", ProjectID: "p"},
 			}
-		}, "multiple remote secrets providers", false),
+		}, "multiple external secrets providers", false),
 		Entry("invalid Git source", func(*CommonConfig) {}, "", true),
 	)
 
-	It("returns remote secrets client errors", func() {
+	It("returns external secrets client errors", func() {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, `{"message":"unauthorized"}`, http.StatusUnauthorized)
 		}))
 		DeferCleanup(server.Close)
-		cfg.RemoteSecrets.Infisical = remotesecrets.InfisicalConfig{
+		cfg.ExternalSecrets.Infisical = externalsecrets.InfisicalConfig{
 			ClientID: "id", ClientSecret: "secret", Environment: "prod", ProjectID: "project",
 			SiteUrl: server.URL, SecretPath: "/",
 		}

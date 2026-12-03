@@ -1,4 +1,4 @@
-package localsecrets
+package encryptedsecrets
 
 type Config struct {
 	Age AgeConfig `embed:"" prefix:"age-" envprefix:"AGE_" group:"Age Options:"`
@@ -11,7 +11,7 @@ type Client interface {
 	IsSecretFile(path string) bool
 }
 
-// Provider returns the configured local secrets provider ("" when disabled).
+// Provider returns the configured encrypted secrets provider ("" when disabled).
 func (c Config) Provider() string {
 	if c.Age.configured() {
 		return "age"
@@ -19,8 +19,8 @@ func (c Config) Provider() string {
 	return ""
 }
 
-// New creates the configured local secrets client.
-// It returns nil, nil when local secrets are disabled.
+// New creates the configured encrypted secrets client.
+// It returns nil, nil when encrypted secrets are disabled.
 func New(cfg Config) (Client, error) {
 	if !cfg.Age.configured() {
 		return nil, nil

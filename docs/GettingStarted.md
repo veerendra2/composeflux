@@ -76,7 +76,7 @@ between restarts. If the initial sync fails, the process exits with the error in
 
 After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
 
-The SSH deploy key can also be fetched from a remote secrets manager (Bitwarden or Infisical) by setting
+The SSH deploy key can also be fetched from an external secrets manager (Bitwarden or Infisical) by setting
 `GIT_DEPLOY_KEY_SECRET_REF`. For Bitwarden the value is the secret ID; for Infisical it is the secret key name. See
 [GitHub Deploy Keys](how-to-guides/GithubDeployKeys.md#store-the-key-in-a-secrets-manager).
 
@@ -150,11 +150,11 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | `GIT_DEPLOY_KEY_SECRET_REF` | `--deploy-key-secret-ref` | empty                      | Secret name or ID in the configured secrets manager. Requires Bitwarden or Infisical. |
 | `GIT_CLONE_PATH`            | `--clone-path`            | `/opt/compose-stack`       | Local clone directory.                                                                |
 
-### Offline secrets
+### Encrypted secrets
 
-| Environment variable | Flag               | Default | Description                                                   |
-| -------------------- | ------------------ | ------- | ------------------------------------------------------------- |
-| `AGE_PASSPHRASE`     | `--age-passphrase` | empty   | Passphrase for `*.age` files. Empty disables offline secrets. |
+| Environment variable | Flag               | Default | Description                                                      |
+| -------------------- | ------------------ | ------- | ---------------------------------------------------------------- |
+| `AGE_PASSPHRASE`     | `--age-passphrase` | empty   | Passphrase for `*.age` files. Empty disables encrypted secrets. |
 
 ### Bitwarden
 
@@ -228,7 +228,7 @@ services:
       # Stack configuration
       # CONFIG_FILE: stack.yml
 
-      # Offline secrets
+      # Encrypted secrets
       # AGE_PASSPHRASE: ${AGE_PASSPHRASE}
 
       # Bitwarden Secrets Manager
@@ -292,4 +292,4 @@ A sync that deploys or fails logs a `Stack deployment summary` with counts for d
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |
-| `failed to decrypt age file`                  | See [Offline Secrets troubleshooting](how-to-guides/AgeSecrets.md#troubleshooting).                           |
+| `failed to decrypt age file`                  | See [Encrypted Secrets troubleshooting](how-to-guides/AgeSecrets.md#troubleshooting).                           |

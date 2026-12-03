@@ -1,6 +1,6 @@
 # Infisical Secrets Manager
 
-Configure [Infisical](https://infisical.com/docs) as a remote secrets provider. ComposeFlux fetches secrets from the
+Configure [Infisical](https://infisical.com/docs) as an external secrets provider. ComposeFlux fetches secrets from the
 configured project, environment, and paths, and exposes each value under its secret key name.
 
 ## 1. Create a project

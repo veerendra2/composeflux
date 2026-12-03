@@ -1,4 +1,4 @@
-package localsecrets
+package encryptedsecrets
 
 import (
 	"bytes"

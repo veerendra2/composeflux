@@ -37,7 +37,7 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 	for _, composeCfg := range composeCfgs {
 		loaded, err := r.loadProjectWithSecrets(ctx, repoPath, composeCfg, sharedSecrets)
 		if err != nil {
-			if errors.Is(err, errLocalSecrets) {
+			if errors.Is(err, errEncryptedSecrets) {
 				return err
 			}
 			slog.Warn("Skipping stack, failed to load project for image check", "stack_path", composeCfg.WorkingDir, "error", err)

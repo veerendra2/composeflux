@@ -8,9 +8,9 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"github.com/veerendra2/composeflux/pkg/dockercompose"
+	"github.com/veerendra2/composeflux/pkg/encryptedsecrets"
+	"github.com/veerendra2/composeflux/pkg/externalsecrets"
 	"github.com/veerendra2/composeflux/pkg/gitrepo"
-	"github.com/veerendra2/composeflux/pkg/localsecrets"
-	"github.com/veerendra2/composeflux/pkg/remotesecrets"
 )
 
 type Config struct {
@@ -49,10 +49,10 @@ type Reconciler struct {
 	imageUpdateSchedule string
 	pruneInterval       time.Duration
 
-	lClient localsecrets.Client
-	rClient remotesecrets.Client
-	gClient gitrepo.Client
-	dClient dockercompose.Client
+	encClient encryptedsecrets.Client
+	extClient externalsecrets.Client
+	gClient   gitrepo.Client
+	dClient   dockercompose.Client
 
 	reconcileMu      sync.Mutex
 	healthFailCounts map[string]int
@@ -60,7 +60,7 @@ type Reconciler struct {
 }
 
 // New creates a reconciler from its configuration and integration clients.
-func New(cfg Config, lClient localsecrets.Client, rClient remotesecrets.Client, gClient gitrepo.Client, dClient dockercompose.Client) (*Reconciler, error) {
+func New(cfg Config, lClient encryptedsecrets.Client, rClient externalsecrets.Client, gClient gitrepo.Client, dClient dockercompose.Client) (*Reconciler, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -73,10 +73,10 @@ func New(cfg Config, lClient localsecrets.Client, rClient remotesecrets.Client, 
 		imageUpdateSchedule: cfg.ImageUpdateSchedule,
 		pruneInterval:       cfg.PruneInterval,
 
-		lClient: lClient,
-		rClient: rClient,
-		gClient: gClient,
-		dClient: dClient,
+		encClient: lClient,
+		extClient: rClient,
+		gClient:   gClient,
+		dClient:   dClient,
 
 		healthFailCounts: make(map[string]int),
 	}, nil

@@ -85,7 +85,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		return err
 	}
 	var sharedSecretDir string
-	if r.lClient != nil {
+	if r.encClient != nil {
 		sharedSecretDir = stackRoot
 	}
 
@@ -153,7 +153,7 @@ func (r *Reconciler) selectStacks(
 		loaded, err := r.loadProjectWithSecrets(ctx, state.repoPath, composeCfg, state.sharedSecrets)
 		if err != nil {
 			loadFailures++
-			if errors.Is(err, errLocalSecrets) {
+			if errors.Is(err, errEncryptedSecrets) {
 				return nil, loadFailures, err
 			}
 			slog.Warn("Skipping, failed to load project with secrets", "stack_path", composeCfg.WorkingDir, "error", err)
@@ -165,17 +165,17 @@ func (r *Reconciler) selectStacks(
 			continue
 		}
 
-		secretDirs := append([]string(nil), loaded.localSecretDirs...)
+		secretDirs := append([]string(nil), loaded.encryptedSecretDirs...)
 		if state.sharedSecretDir != "" {
 			secretDirs = append(secretDirs, state.sharedSecretDir)
 		}
-		extraFiles := append(loaded.localSecretFiles, state.sharedSecretFiles...)
+		extraFiles := append(loaded.encryptedSecretFiles, state.sharedSecretFiles...)
 		extraFiles = append(extraFiles, loaded.sources.dependencyFiles...)
 		extraFiles = append(extraFiles, loaded.sources.envFiles...)
 		extraFiles = append(extraFiles, state.configFile)
 		dependencies := buildStackDependencies(state.repoPath, loaded.project, extraFiles, loaded.sources.dependencyFiles, secretDirs, loaded.sources.optionalFiles)
-		if r.lClient != nil {
-			dependencies.isLocalSecret = r.lClient.IsSecretFile
+		if r.encClient != nil {
+			dependencies.isEncryptedSecret = r.encClient.IsSecretFile
 		}
 
 		stackInfo, exists := state.currentStacks[loaded.project.Name]

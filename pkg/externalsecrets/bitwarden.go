@@ -1,4 +1,4 @@
-package remotesecrets
+package externalsecrets
 
 import (
 	"fmt"
@@ -14,7 +14,7 @@ const (
 type BitwardenConfig struct {
 	ApiURL      string `name:"api-url" help:"API URL" env:"API_URL" default:"https://vault.bitwarden.com/api"`
 	IdentityURL string `name:"identity-url" help:"Identity URL" env:"IDENTITY_URL" default:"https://vault.bitwarden.com/identity"`
-	AccessToken string `name:"access-token" help:"Access token" env:"ACCESS_TOKEN" and:"bitwarden" xor:"remote-provider"`
+	AccessToken string `name:"access-token" help:"Access token" env:"ACCESS_TOKEN" and:"bitwarden" xor:"external-provider"`
 	OrgID       string `name:"organization-id" help:"Organization ID" env:"ORGANIZATION_ID" and:"bitwarden"`
 	ProjectID   string `name:"project-id" help:"Project ID" env:"PROJECT_ID" and:"bitwarden"`
 }

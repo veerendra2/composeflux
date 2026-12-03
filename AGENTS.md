@@ -6,6 +6,12 @@ ComposeFlux is a Go application implementing a GitOps reconciliation loop for Do
 
 **Module**: `github.com/veerendra2/composeflux` · **Go version**: 1.27 (CGO enabled — Bitwarden SDK uses cgo FFI into Rust)
 
+## Domain Language and Decisions
+
+- Read [`GLOSSARY.md`](GLOSSARY.md) first and use its terms in code, logs, docs, and replies (e.g. **Stack**, **Git Sync**, **Encrypted Secrets**). Do not use the listed `_Avoid_` words.
+- Read the relevant ADR in [`docs/adr/`](docs/adr/) before changing behavior it covers. Do not reopen a recorded decision without a new requirement or a concrete conflict.
+- Update `GLOSSARY.md` when a term is introduced or renamed (definitions only, no implementation detail). Propose a new ADR only when a decision is hard to reverse, surprising without context, and a real trade-off; keep it to a short paragraph.
+
 ## Repository Layout
 
 ```
@@ -14,8 +20,8 @@ cmd/playground/         # Dev scratch area
 internal/reconcile/     # Core reconciliation loop, Git sync, health checks, prune logic
 pkg/dockercompose/      # Docker & Compose SDK wrapper
 pkg/gitrepo/            # Git repository client (go-git wrapper)
-pkg/localsecrets/       # Local encrypted secret providers (Age; optional)
-pkg/remotesecrets/      # Remote secret providers (Bitwarden, Infisical; optional)
+pkg/encryptedsecrets/   # Encrypted secret providers (Age; optional)
+pkg/externalsecrets/    # External secret providers (Bitwarden, Infisical; optional)
 docs/                   # MkDocs documentation (docs/internal/ excluded from the site)
 ```
 
@@ -63,22 +69,26 @@ These policies were confirmed with the maintainer during the September 2026 revi
 Preserve them in future changes; do not reopen them unless a new requirement or concrete conflict arises.
 
 - **Keep the implementation small**: Do not change the project folder structure. Split functions only for actual reuse or independently testable logic, not merely to reduce function length. Avoid speculative abstractions and cosmetic refactors.
-- **Failure handling**: An error returned by the initial `GitSync` must fail startup and exit. During periodic reconciliation, log failures, skip the affected work, and keep the daemon running. Existing per-stack warning-and-continue behavior is intentional.
-- **Outcome logging**: Report deployed stacks, deployment failures, load failures, and intentionally skipped stacks separately. Use warning severity when any stack fails. Do not describe a one-shot run with skipped failures as an unconditional success; logging changes must not introduce retries or alter exit behavior.
 - **Retries**: Keep the existing pending-Git retry mechanism for now. Do not add another retry mechanism, retry queue, or persistence layer without explicit approval. The existing optional health-reconciliation policy is unchanged.
-- **Manual recovery is intentional**: A crash after Git updates the checkout but before deployment completes can leave healthy stacks on older configuration. Likewise, an image pull can succeed while deployment fails. Operators may correct the Compose configuration and run `composeflux sync`; do not introduce applied-revision persistence or automatic image-deployment retries to cover these cases.
-- **Git checkout ownership (#54)**: Git is the source of truth. Before startup checkout or upstream reset, discard local changes to tracked files and warn with their paths. Preserve unrelated untracked files; do not add `git clean` or unrestricted go-git `HardReset`/forced checkout. Reset changed tracked paths explicitly, then use normal checkout or `MergeReset` for the target revision. Do not stash, commit, or merge application-written local changes.
-- **Stack configuration failures**: A missing optional `stack.yml` is acceptable. A malformed or unreadable existing file must stop that reconciliation pass rather than substitute empty environment variables or startup order. Initial-sync errors exit; periodic errors are logged without exiting.
-- **Infisical partial results**: Keep successful paths when another configured secret path fails, and log a warning for each failed path. Fail if every path fails. This best-effort policy is intentional.
-- **Suspension source of truth**: Read `composeflux.health.suspend=true` from the loaded Git Compose project, not from stale running-container labels. Any active service with that label suspends the entire stack: skip Git deployment (including force sync), health recovery, and image updates.
-- **Suspension lifecycle**: Adding the label in Git does not require redeploying it onto running containers. Removing the label in Git resumes management once the change is pulled. Deleting the stack from Git explicitly requests removal, so `PruneStacks` still removes it even if its old containers carry a suspension label.
-- **Docker resource pruning**: Prune is host-wide. Images use `dangling=false`, so unused tagged images are removed; Docker protects every image referenced by a container, running or stopped. Volumes are anonymous-only, networks and build cache are pruned, and containers are not pruned. Do not gate pruning on stack health, and do not reimplement Docker's in-use reference tracking.
 - **Dependency boundaries**: Retain missing in-repository bind sources so Git deletions of a file or directory contents still match. Do not start tracking external host paths. Directory-secret caching must avoid repeated decryption while reapplying cached values to every source-load environment that visits that directory.
 - **Validate before side effects**: Require `GIT_INTERVAL > 0`, nonnegative optional health/prune intervals, and a valid nonempty image-update cron expression before initializing clients.
-- **Project identity**: Reject loaded projects whose Compose name differs from the stack directory name, before building or deploying them. Custom names are not a supported feature. Do not add automatic renaming or custom-name support as a cleanup.
 - **Cron lifecycle**: Skip overlapping image-update jobs with the existing cron wrapper and wait for active jobs before returning from `Run` and closing clients. Recheck cancellation after acquiring the reconciliation mutex, before starting image-update work. Waiting may delay shutdown if a provider call is stuck; a timeout must not close a native client still in use.
 - **SDK cancellation limits**: Bitwarden calls do not accept a context. The pinned Infisical v0.8.0 constructor context controls token-refresh lifecycle, not individual secret HTTP requests. Do not claim that passing a context to the constructor enforces request deadlines, or wrap blocking SDK calls in abandoned goroutines.
 - **Tests**: Add or update tests for behavior changes, following the Testing section. Refactor production code for testability only when a test cannot be written otherwise, and get maintainer approval first.
+
+Larger decisions live in [`docs/adr/`](docs/adr/); read them before changing the area they cover:
+
+| ADR | Rule |
+|---|---|
+| [0001](docs/adr/0001-git-owns-the-local-repository.md) | Git wins over local tracked-file changes; no `git clean`, no forced checkout, no stash/merge. |
+| [0002](docs/adr/0002-no-applied-revision-or-retry-persistence.md) | No applied-revision persistence or new retry queue; recovery is `composeflux sync`. |
+| [0003](docs/adr/0003-host-wide-prune-relies-on-docker-in-use-check.md) | Prune is host-wide, ungated, and trusts Docker's in-use check. |
+| [0004](docs/adr/0004-compose-project-name-must-match-stack-directory.md) | Reject projects whose name differs from the stack directory. |
+| [0005](docs/adr/0005-suspension-is-read-from-git.md) | Suspension comes from the Git project, never from running containers. |
+| [0006](docs/adr/0006-infisical-partial-results.md) | Keep partial Infisical results; fail only if every path fails. |
+| [0007](docs/adr/0007-separate-encrypted-and-external-secrets.md) | Encrypted and external secrets stay separate packages. |
+| [0008](docs/adr/0008-use-compose-sdk-with-own-include-walker.md) | Compose SDK plus our own include walker for change detection. |
+| [0009](docs/adr/0009-failure-policy-initial-sync-exits-periodic-passes-continue.md) | Initial sync errors exit; periodic failures log and continue. |
 
 Build-argument dependency tracking is explicitly deferred to [issue #74](https://github.com/veerendra2/composeflux/issues/74);
 do not implement it as part of the current cleanup. Remote-request timeout changes still require implementation approval.
@@ -108,7 +118,7 @@ do not implement it as part of the current cleanup. Remote-request timeout chang
 | Receiver names | Short (1–2 letters) | `r` for `*Reconciler`, `c` for `*client` |
 | Type aliases | `PascalCase` | `type StackStateMap map[string]StackInfo` |
 
-**Interfaces & DI**: Each integration package (`localsecrets`, `remotesecrets`, `gitrepo`, `dockercompose`) exposes an exported `Client` interface and an unexported concrete struct; `Reconciler` holds interface types only. Constructors (`New(...)`) perform all initialisation (auth, connection, validation) and return `(Interface, error)` or `(*Type, error)`; initializers return cleanup funcs alongside errors (see `InitClients` pattern).
+**Interfaces & DI**: Each integration package (`encryptedsecrets`, `externalsecrets`, `gitrepo`, `dockercompose`) exposes an exported `Client` interface and an unexported concrete struct; `Reconciler` holds interface types only. Constructors (`New(...)`) perform all initialisation (auth, connection, validation) and return `(Interface, error)` or `(*Type, error)`; initializers return cleanup funcs alongside errors (see `InitClients` pattern).
 
 **Structs & configuration**: `kong` struct tags carry CLI flag name, env var, default, and help text in one place; embed shared config with `embed:""` across subcommands; `yaml` struct tags (library: `go.yaml.in/yaml/v4`) for file-based config (`stack.yml`).
 
