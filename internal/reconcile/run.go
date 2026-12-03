@@ -47,7 +47,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 			defer cancel()
 			slog.Debug("Running image update check", "cron", r.imageUpdateSchedule)
 			if err := r.UpdateImages(imageCtx); err != nil {
-				slog.Error("Image update check failed", "error", err)
+				slog.Error("Failed to check image updates", "error", err)
 			}
 		}); err != nil {
 			slog.Error("Invalid image update cron schedule, image updates disabled", "cron", r.imageUpdateSchedule, "error", err)
@@ -101,7 +101,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 				defer cancel()
 
 				if err := r.ReconcileHealth(hCtx); err != nil {
-					slog.Error("Health reconciliation failed", "error", err)
+					slog.Error("Failed to reconcile stack health", "error", err)
 				}
 			}()
 
@@ -111,7 +111,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 				defer cancel()
 
 				if err := r.PruneResources(pCtx); err != nil {
-					slog.Error("Docker resource prune failed", "error", err)
+					slog.Error("Failed to prune Docker resources", "error", err)
 				}
 			}()
 		}

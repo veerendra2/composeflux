@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const maxHealthReconcileAttempts = 3
@@ -82,7 +83,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 					return err
 				}
 				r.healthFailCounts[stackName]++
-				slog.Warn("Skipping, failed to load project with secrets", "stack_path", composeCfg.WorkingDir, "error", err)
+				slog.Warn("Failed to load stack, skipping", "stack_path", composeCfg.WorkingDir, "error", err)
 				continue
 			}
 
@@ -91,6 +92,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 				continue
 			}
 
+			start := time.Now()
 			if err := r.Deploy(ctx, loaded.project); err != nil {
 				r.healthFailCounts[stackName]++
 				slog.Warn("Failed to deploy stack", "stack_name", stackName,
@@ -99,6 +101,8 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 			}
 
 			r.healthFailCounts[stackName] = 0
+			slog.Info("Deployed stack", "stack_name", stackName, "reason", "unhealthy",
+				"duration", time.Since(start).Round(time.Second))
 		}
 	}
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 )
 
 // UpdateImages checks all discovered stacks for Docker image updates and redeploys any that have new images.
@@ -40,7 +41,7 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 			if errors.Is(err, errEncryptedSecrets) {
 				return err
 			}
-			slog.Warn("Skipping stack, failed to load project for image check", "stack_path", composeCfg.WorkingDir, "error", err)
+			slog.Warn("Failed to load stack, skipping", "stack_path", composeCfg.WorkingDir, "error", err)
 			continue
 		}
 
@@ -69,13 +70,15 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 			continue
 		}
 
+		start := time.Now()
 		if err := r.Deploy(ctx, loaded.project); err != nil {
 			slog.Warn("Failed to redeploy stack after image update", "stack_name", loaded.project.Name, "error", err)
 			continue
 		}
 
 		r.healthFailCounts[loaded.project.Name] = 0
-		slog.Info("Stack redeployed after image update", "stack_name", loaded.project.Name)
+		slog.Info("Deployed stack", "stack_name", loaded.project.Name, "reason", "image_update",
+			"duration", time.Since(start).Round(time.Second))
 	}
 
 	return nil

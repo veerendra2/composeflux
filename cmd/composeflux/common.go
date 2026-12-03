@@ -134,7 +134,7 @@ func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 		return err
 	}
 
-	slog.Info("SSH deploy key fetched and written successfully", "deploy_key_ref", ref, "path", c.Source.SSHKeyPath)
+	slog.Info("SSH deploy key written", "deploy_key_ref", ref, "path", c.Source.SSHKeyPath)
 	return nil
 }
 
@@ -143,7 +143,7 @@ func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 // OS signals, and a cleanup function that cancels the context and closes clients.
 func (c *CommonConfig) Setup() (*reconcile.Reconciler, context.Context, func(), error) {
 	slog.Info("Version information", version.Info()...)
-	slog.Info("Build context", version.BuildContext()...)
+	slog.Debug("Build context", version.BuildContext()...)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 

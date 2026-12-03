@@ -40,10 +40,10 @@ and deploys the affected Docker stacks without manual intervention.
 | Change detection         | Only stacks affected by a commit are redeployed                                                        |
 | Lightweight and headless | Single container, no UI, no database, no control plane                                                 |
 | Pure Go implementation   | Native Docker [Compose SDK](https://docs.docker.com/compose/compose-sdk/), no shell execution          |
-| Encrypted secrets        | Optional [age](https://github.com/FiloSottile/age) support for `*.age` files, decrypted in memory      |
-| External secrets         | Optional Bitwarden Secrets Manager and Infisical support                                               |
+| Encrypted secrets        | Keep secrets in Git as [age](https://github.com/FiloSottile/age)-encrypted `*.age` files, decrypted in memory at deploy time |
+| External secrets         | Inject secrets from Bitwarden Secrets Manager or Infisical at deploy time                              |
 | Automatic image updates  | Scheduled registry checks redeploy stacks when newer images are available                              |
-| Flexible configuration   | Deployment order and shared environment variables                                                      |
+| Flexible configuration   | Startup order and shared environment variables per stack                                               |
 
 ## Blog Posts
 

@@ -70,9 +70,12 @@ func (c *client) Prune(ctx context.Context) error {
 		"space_reclaimed", units.HumanSize(float64(reclaimed)),
 		"failed_resources", len(errs),
 	}
-	if len(errs) == 0 {
+	switch {
+	case len(errs) == 0 && imageRecords+volumes+networks+cacheEntries == 0 && reclaimed == 0:
+		slog.Debug("No Docker resources to prune", attrs...)
+	case len(errs) == 0:
 		slog.Info("Pruned Docker resources", attrs...)
-	} else {
+	default:
 		slog.Warn("Docker resource prune finished with errors", attrs...)
 	}
 

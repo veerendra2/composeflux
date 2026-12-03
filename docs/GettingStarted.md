@@ -282,7 +282,7 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-A sync that deploys or fails logs a `Stack deployment summary` with counts for deployed, failed, and skipped stacks. A sync with nothing to deploy logs it at debug level.
+Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
 
 ## Troubleshooting
 
