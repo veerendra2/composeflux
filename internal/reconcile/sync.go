@@ -106,13 +106,10 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		return err
 	}
 	failedStacks, err := r.deployStacks(ctx, toDeploy, deploymentOrder(toDeploy, startupOrder))
-	level := slog.LevelInfo
-	switch {
-	case loadFailures > 0 || len(failedStacks) > 0:
+	// Per-stack "Deployed stack" lines already report success.
+	level := slog.LevelDebug
+	if loadFailures > 0 || len(failedStacks) > 0 {
 		level = slog.LevelWarn
-	default:
-		// Per-stack "Deployed stack" lines already report success.
-		level = slog.LevelDebug
 	}
 	slog.Log(ctx, level, "Stack deployment summary",
 		"deployed", len(toDeploy)-len(failedStacks),
