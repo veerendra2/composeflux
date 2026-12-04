@@ -24,13 +24,13 @@ type dependencyPaths struct {
 }
 
 type stackDependencies struct {
-	filePaths       []string
-	directoryPaths  []string
-	buildContexts   []string
-	rebuildFiles    map[string]struct{}
-	dockerfiles     map[string]struct{}
-	localSecretDirs map[string]struct{}
-	isLocalSecret   func(string) bool
+	filePaths           []string
+	directoryPaths      []string
+	buildContexts       []string
+	rebuildFiles        map[string]struct{}
+	dockerfiles         map[string]struct{}
+	encryptedSecretDirs map[string]struct{}
+	isEncryptedSecret   func(string) bool
 }
 
 type changeImpact struct {
@@ -171,18 +171,18 @@ func projectBuildsImages(project *types.Project) bool {
 }
 
 // buildStackDependencies validates and classifies project dependencies used for Git matching.
-func buildStackDependencies(repoPath string, project *types.Project, extraFiles, composeFiles, localSecretDirs []string, optionalFiles map[string]struct{}) stackDependencies {
+func buildStackDependencies(repoPath string, project *types.Project, extraFiles, composeFiles, encryptedSecretDirs []string, optionalFiles map[string]struct{}) stackDependencies {
 	paths := projectDependencyPaths(project)
 	paths.filePaths = append(paths.filePaths, extraFiles...)
 	maps.Copy(paths.optionalFiles, optionalFiles)
 	dependencies := stackDependencies{
-		dockerfiles:     make(map[string]struct{}),
-		rebuildFiles:    make(map[string]struct{}),
-		localSecretDirs: make(map[string]struct{}, len(localSecretDirs)),
+		dockerfiles:         make(map[string]struct{}),
+		rebuildFiles:        make(map[string]struct{}),
+		encryptedSecretDirs: make(map[string]struct{}, len(encryptedSecretDirs)),
 	}
 
-	for _, dir := range localSecretDirs {
-		dependencies.localSecretDirs[filepath.Clean(dir)] = struct{}{}
+	for _, dir := range encryptedSecretDirs {
+		dependencies.encryptedSecretDirs[filepath.Clean(dir)] = struct{}{}
 	}
 	for dockerfile := range paths.dockerfiles {
 		dependencies.dockerfiles[dockerfile] = struct{}{}
@@ -259,13 +259,13 @@ func (d stackDependencies) impact(changedPaths map[string]gitrepo.ChangeAction) 
 	impact := changeImpact{}
 	for _, changedPath := range slices.Sorted(maps.Keys(changedPaths)) {
 		match := changeMatch{path: changedPath, action: changedPaths[changedPath]}
-		if d.isLocalSecret != nil && d.isLocalSecret(changedPath) {
+		if d.isEncryptedSecret != nil && d.isEncryptedSecret(changedPath) {
 			secretDir := filepath.Dir(changedPath)
 			if resolvedDir, err := filepath.EvalSymlinks(secretDir); err == nil {
 				secretDir = filepath.Clean(resolvedDir)
 			}
-			if _, ok := d.localSecretDirs[secretDir]; ok {
-				match.reason = "local_secret"
+			if _, ok := d.encryptedSecretDirs[secretDir]; ok {
+				match.reason = "encrypted_secret"
 			}
 		}
 

@@ -11,6 +11,7 @@ exclude_docs: |
   internal/
   superpowers/
   overrides/
+  adr/
 
 theme:
   name: material
@@ -43,7 +44,7 @@ nav:
       - Overview: Overview.md
       - Getting Started: GettingStarted.md
   - Guides:
-      - Offline Secrets (Age): how-to-guides/AgeSecrets.md
+      - Encrypted Secrets (Age): how-to-guides/AgeSecrets.md
       - Bitwarden Secrets Manager: how-to-guides/Bitwarden.md
       - Infisical Secrets Manager: how-to-guides/Infisical.md
       - GitHub Deploy Keys: how-to-guides/GithubDeployKeys.md

@@ -26,7 +26,7 @@ type upstream struct {
 func newUpstream() *upstream {
 	dir := GinkgoT().TempDir()
 	repo, err := git.PlainInitWithOptions(dir, &git.PlainInitOptions{
-		InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")},
+		DefaultBranch: plumbing.NewBranchReferenceName("main"),
 	})
 	Expect(err).NotTo(HaveOccurred())
 	return &upstream{dir: dir, repo: repo}
@@ -54,8 +54,6 @@ func (u *upstream) commit(files map[string]*string) string {
 	Expect(err).NotTo(HaveOccurred())
 	return hash.String()
 }
-
-func content(s string) *string { return &s }
 
 // writeSSHKey stores a throwaway ed25519 private key and returns its path.
 func writeSSHKey() string {
@@ -85,9 +83,9 @@ var _ = Describe("Git client", func() {
 		ctx = context.Background()
 		remote = newUpstream()
 		remote.commit(map[string]*string{
-			"stacks/app/compose.yml": content("services: {}\n"),
-			"stacks/db/compose.yml":  content("services: {}\n"),
-			"README.md":              content("readme\n"),
+			"stacks/app/compose.yml": new("services: {}\n"),
+			"stacks/db/compose.yml":  new("services: {}\n"),
+			"README.md":              new("readme\n"),
 		})
 		cfg = Config{
 			RepoURL:    remote.dir,
@@ -140,7 +138,7 @@ var _ = Describe("Git client", func() {
 				w, err := remote.repo.Worktree()
 				Expect(err).NotTo(HaveOccurred())
 				Expect(w.Checkout(&git.CheckoutOptions{Branch: plumbing.NewBranchReferenceName("dev"), Create: true})).To(Succeed())
-				remote.commit(map[string]*string{"dev.txt": content("dev\n")})
+				remote.commit(map[string]*string{"dev.txt": new("dev\n")})
 
 				cfg.Branch = "dev"
 				_, err = New(cfg)
@@ -182,7 +180,7 @@ var _ = Describe("Git client", func() {
 			})
 
 			It("reports updates with short SHAs when the remote has new commits", func() {
-				newSHA := remote.commit(map[string]*string{"README.md": content("changed\n")})
+				newSHA := remote.commit(map[string]*string{"README.md": new("changed\n")})
 
 				hasUpdates, remoteSHA, localSHA, err := gitClient.HasUpdates(ctx)
 				Expect(err).NotTo(HaveOccurred())
@@ -212,8 +210,8 @@ var _ = Describe("Git client", func() {
 
 			It("returns sorted created, updated, deleted, and renamed files and updates the worktree", func() {
 				remote.commit(map[string]*string{
-					"stacks/app/compose.yml": content("services:\n  web:\n    image: nginx\n"),
-					"stacks/new/compose.yml": content("services: {}\n"),
+					"stacks/app/compose.yml": new("services:\n  web:\n    image: nginx\n"),
+					"stacks/new/compose.yml": new("services: {}\n"),
 					"stacks/db/compose.yml":  nil,
 				})
 				w, err := remote.repo.Worktree()
@@ -221,7 +219,7 @@ var _ = Describe("Git client", func() {
 				Expect(os.Rename(filepath.Join(remote.dir, "README.md"), filepath.Join(remote.dir, "docs.md"))).To(Succeed())
 				_, err = w.Remove("README.md")
 				Expect(err).NotTo(HaveOccurred())
-				remote.commit(map[string]*string{"docs.md": content("readme\n")})
+				remote.commit(map[string]*string{"docs.md": new("readme\n")})
 
 				changes, err := gitClient.Pull(ctx)
 				Expect(err).NotTo(HaveOccurred())
@@ -237,7 +235,7 @@ var _ = Describe("Git client", func() {
 			})
 
 			It("diffs against local HEAD after HasUpdates advanced the remote ref", func() {
-				remote.commit(map[string]*string{"README.md": content("changed\n")})
+				remote.commit(map[string]*string{"README.md": new("changed\n")})
 				hasUpdates, _, _, err := gitClient.HasUpdates(ctx)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(hasUpdates).To(BeTrue())
@@ -248,7 +246,7 @@ var _ = Describe("Git client", func() {
 			})
 
 			It("discards local tracked edits and preserves untracked files", func() {
-				remote.commit(map[string]*string{"stacks/app/compose.yml": content("services: {web: {image: nginx}}\n")})
+				remote.commit(map[string]*string{"stacks/app/compose.yml": new("services: {web: {image: nginx}}\n")})
 				Expect(os.WriteFile(filepath.Join(cfg.ClonePath, "README.md"), []byte("local\n"), 0o644)).To(Succeed())
 				untracked := filepath.Join(cfg.ClonePath, "notes.txt")
 				Expect(os.WriteFile(untracked, []byte("keep\n"), 0o644)).To(Succeed())

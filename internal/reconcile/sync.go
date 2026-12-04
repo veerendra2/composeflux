@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
+	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
 
@@ -19,6 +19,7 @@ import (
 type loadedStack struct {
 	project *types.Project
 	build   bool
+	reason  string
 }
 
 type pendingGitSync struct {
@@ -85,7 +86,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		return err
 	}
 	var sharedSecretDir string
-	if r.lClient != nil {
+	if r.encClient != nil {
 		sharedSecretDir = stackRoot
 	}
 
@@ -105,13 +106,10 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		return err
 	}
 	failedStacks, err := r.deployStacks(ctx, toDeploy, deploymentOrder(toDeploy, startupOrder))
-	level := slog.LevelInfo
-	switch {
-	case loadFailures > 0 || len(failedStacks) > 0:
+	// Per-stack "Deployed stack" lines already report success.
+	level := slog.LevelDebug
+	if loadFailures > 0 || len(failedStacks) > 0 {
 		level = slog.LevelWarn
-	case len(toDeploy) == 0:
-		// Nothing was attempted; a no-op pass is only interesting when debugging.
-		level = slog.LevelDebug
 	}
 	slog.Log(ctx, level, "Stack deployment summary",
 		"deployed", len(toDeploy)-len(failedStacks),
@@ -153,10 +151,10 @@ func (r *Reconciler) selectStacks(
 		loaded, err := r.loadProjectWithSecrets(ctx, state.repoPath, composeCfg, state.sharedSecrets)
 		if err != nil {
 			loadFailures++
-			if errors.Is(err, errLocalSecrets) {
+			if errors.Is(err, errEncryptedSecrets) {
 				return nil, loadFailures, err
 			}
-			slog.Warn("Skipping, failed to load project with secrets", "stack_path", composeCfg.WorkingDir, "error", err)
+			slog.Warn("Failed to load stack, skipping", "stack_path", composeCfg.WorkingDir, "error", err)
 			continue
 		}
 
@@ -165,36 +163,39 @@ func (r *Reconciler) selectStacks(
 			continue
 		}
 
-		secretDirs := append([]string(nil), loaded.localSecretDirs...)
+		secretDirs := append([]string(nil), loaded.encryptedSecretDirs...)
 		if state.sharedSecretDir != "" {
 			secretDirs = append(secretDirs, state.sharedSecretDir)
 		}
-		extraFiles := append(loaded.localSecretFiles, state.sharedSecretFiles...)
+		extraFiles := append(loaded.encryptedSecretFiles, state.sharedSecretFiles...)
 		extraFiles = append(extraFiles, loaded.sources.dependencyFiles...)
 		extraFiles = append(extraFiles, loaded.sources.envFiles...)
 		extraFiles = append(extraFiles, state.configFile)
 		dependencies := buildStackDependencies(state.repoPath, loaded.project, extraFiles, loaded.sources.dependencyFiles, secretDirs, loaded.sources.optionalFiles)
-		if r.lClient != nil {
-			dependencies.isLocalSecret = r.lClient.IsSecretFile
+		if r.encClient != nil {
+			dependencies.isEncryptedSecret = r.encClient.IsSecretFile
 		}
 
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
 
 		retryBuild, retry := state.retryStacks[loaded.project.Name]
 		impact := changeImpact{}
+		reason := "changed"
 		switch {
 		case retry:
 			slog.Debug("Retrying failed stack", "stack_name", loaded.project.Name, "rebuild", retryBuild)
 			impact = changeImpact{deploy: true, build: retryBuild || state.force}
+			reason = "retry"
 		case !exists:
-			slog.Info("New stack detected", "stack_name", loaded.project.Name)
 			impact = changeImpact{deploy: true, build: true}
+			reason = "new"
 		case !stackInfo.Healthy:
-			slog.Info("Unhealthy stack detected", "stack_name", loaded.project.Name)
 			impact = changeImpact{deploy: true, build: true}
+			reason = "unhealthy"
 		case state.force:
 			slog.Debug("Stack selected by force sync", "stack_name", loaded.project.Name)
 			impact = changeImpact{deploy: true, build: true}
+			reason = "force"
 		}
 		if len(state.changedPaths) > 0 && (retry || !impact.deploy) {
 			changedImpact := dependencies.impact(state.changedPaths)
@@ -212,13 +213,12 @@ func (r *Reconciler) selectStacks(
 						"rebuild", match.rebuild,
 					)
 				}
-				slog.Info("Changed stack detected", "stack_name", loaded.project.Name)
 				impact.deploy = true
 				impact.build = impact.build || changedImpact.build
 			}
 		}
 		if impact.deploy {
-			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build}
+			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: reason}
 		}
 	}
 	return selected, loadFailures, nil
@@ -226,13 +226,11 @@ func (r *Reconciler) selectStacks(
 
 // deployStacks builds and deploys selected stacks, returning failed stacks for targeted retries.
 func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedStack, order []string) (map[string]bool, error) {
-	if len(order) > 0 {
-		slog.Info("Deploying stacks", "count", len(order), "order", strings.Join(order, ","))
-	}
 	failedStacks := make(map[string]bool)
 	var deployErrors []error
 	for _, name := range order {
 		stack := stacks[name]
+		start := time.Now()
 		if stack.build {
 			if err := r.dClient.Build(ctx, stack.project); err != nil {
 				slog.Warn("Failed to build stack image, skipping deploy", "stack_name", name, "error", err)
@@ -247,7 +245,8 @@ func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedS
 			deployErrors = append(deployErrors, fmt.Errorf("failed to deploy stack %s: %w", name, err))
 			continue
 		}
-		slog.Info("Successfully deployed stack", "stack_name", name)
+		slog.Info("Deployed stack", "stack_name", name, "reason", stack.reason,
+			"duration", time.Since(start).Round(time.Second))
 	}
 	return failedStacks, errors.Join(deployErrors...)
 }

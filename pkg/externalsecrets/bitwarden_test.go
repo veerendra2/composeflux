@@ -1,4 +1,4 @@
-package remotesecrets
+package externalsecrets
 
 import (
 	"errors"

@@ -1,4 +1,4 @@
-package localsecrets
+package encryptedsecrets
 
 import (
 	"bytes"
@@ -15,10 +15,10 @@ import (
 )
 
 type AgeConfig struct {
-	Passphrase string `name:"passphrase" help:"Passphrase for age-encrypted secret files" env:"PASSPHRASE" xor:"local-provider"`
+	Passphrase string `name:"passphrase" help:"Passphrase for age-encrypted secret files" env:"PASSPHRASE" xor:"encrypted-provider"`
 }
 
-// configured reports whether Age local secrets are enabled.
+// configured reports whether Age encrypted secrets are enabled.
 func (c AgeConfig) configured() bool {
 	return c.Passphrase != ""
 }
@@ -117,7 +117,6 @@ func (c *ageClient) decryptEnvFile(filePath string, data []byte) (map[string]*st
 
 	result := make(map[string]*string, len(envVars))
 	for key, value := range envVars {
-		value := value
 		result[key] = &value
 	}
 

@@ -5,8 +5,10 @@ silent: true
 vars:
   MAIN_PACKAGE: ./cmd/composeflux
   APP_NAME: composeflux
+  GO_VERSION:
+    sh: awk '/^go /{print $2}' go.mod
   GOPATH_BIN:
-    sh: echo "$(go env GOPATH)/bin"
+    sh: echo "$(GOTOOLCHAIN=local go env GOPATH)/bin"
   BRANCH:
     sh: git rev-parse --abbrev-ref HEAD
   BUILD_TIME:
@@ -22,6 +24,8 @@ vars:
 
 env:
   GOBIN: "{{.GOPATH_BIN }}"
+  # Pin to go.mod's version: newer toolchains reject the Bitwarden cgo build ("disallowed LTO section").
+  GOTOOLCHAIN: "go{{.GO_VERSION}}"
   CGO_ENABLED: 1
   CC: "{{.COMPILER_CC}}"
   CXX: "{{.COMPILER_CXX}}"
@@ -120,6 +124,23 @@ tasks:
       - go install golang.org/x/vuln/cmd/govulncheck@latest
       - go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
       - pip install -r requirements.txt
+
+  fix:
+    desc: Apply go fix modernizers
+    cmds:
+      - go fix ./...
+
+  check:
+    desc: Pre-push gate; modernizer drift, lint and race tests with the pinned toolchain (no tool installs)
+    cmds:
+      - go fix -diff ./...
+      - golangci-lint run --timeout 3m
+      - go test -race ./...
+
+  hooks:
+    desc: Enable the repository git hooks (pre-push runs task check)
+    cmds:
+      - git config core.hooksPath .githooks
 
   all:
     desc: Run comprehensive checks;  format, lint, security and test

@@ -3,7 +3,7 @@ module github.com/veerendra2/composeflux
 go 1.27.3
 
 require (
-	filippo.io/age v1.3.2
+	filippo.io/age v1.4.0
 	github.com/alecthomas/kong v1.17.0
 	github.com/bitwarden/sdk-go/v2 v2.1.0
 	github.com/compose-spec/compose-go/v2 v2.17.0

@@ -141,35 +141,35 @@ Pruning runs whether stacks are healthy, suspended, or stopped. A suspended stac
 
 ComposeFlux supports two secret sources, which can be used together:
 
-- **Offline secrets**: age-encrypted dotenv files (`*.age`) stored in the Git repository and decrypted in memory.
-- **Remote secrets**: Bitwarden Secrets Manager or Infisical. Only one remote provider can be configured.
+- **Encrypted secrets**: age-encrypted dotenv files (`*.age`) stored in the Git repository and decrypted in memory.
+- **External secrets**: Bitwarden Secrets Manager or Infisical. Only one external provider can be configured.
 
-### Offline Secrets
+### Encrypted Secrets
 
 !!! note
 
     Only [age](https://github.com/FiloSottile/age) with passphrase encryption is supported. Files with the `.age`
     extension are discovered automatically and decrypted with `AGE_PASSPHRASE` (`--age-passphrase`).
 
-Offline secrets are dotenv files encrypted with a passphrase and committed to the repository. A `.age` file in a stack
+Encrypted secrets are dotenv files encrypted with a passphrase and committed to the repository. A `.age` file in a stack
 directory applies to that stack; a `.age` file in the root of `STACK_PATH` applies to every stack. Decrypted values are
 used for Compose interpolation only and are never written to disk.
 
 ![Age secret files at the stack root and inside a stack directory](./assets/offline-secrets.png)
 
-See [Offline Secrets with Age](how-to-guides/AgeSecrets.md) for the full workflow.
+See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workflow.
 
-### Remote secrets
+### External secrets
 
 !!! note
 
     Only [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) and
-    [Infisical](https://infisical.com/docs) are supported as remote providers.
+    [Infisical](https://infisical.com/docs) are supported as external providers.
 
-One remote provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
+One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
 changing a secret in the provider, run `composeflux sync` to apply it.
 
-![ComposeFlux fetching secrets from a remote provider](./assets/composeflux-secrets-manager.png)
+![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 
 ComposeFlux does not inject every secret into every container. A value reaches a container only when the Compose service
 references it:

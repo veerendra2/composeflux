@@ -169,7 +169,7 @@ var _ = Describe("buildStackDependencies", func() {
 		Expect(deps.buildContexts).To(ConsistOf(filepath.Join(repo, "app/web"), filepath.Join(repo, "app/missing-context")))
 		Expect(deps.rebuildFiles).To(Equal(map[string]struct{}{compose: {}}))
 		Expect(deps.dockerfiles).To(HaveKey(dockerfile))
-		Expect(deps.localSecretDirs).To(HaveKey("/repo/secrets"))
+		Expect(deps.encryptedSecretDirs).To(HaveKey("/repo/secrets"))
 	})
 
 	It("does not mark Compose files as rebuild sources without build services", func() {
@@ -186,13 +186,13 @@ var _ = Describe("stackDependencies.impact", func() {
 
 	BeforeEach(func() {
 		deps = stackDependencies{
-			filePaths:       []string{"/repo/app/compose.yml", "/repo/app/Dockerfile", "/repo/app/web.env", "/repo/app/data/seed.sql"},
-			directoryPaths:  []string{"/repo/app/data"},
-			buildContexts:   []string{"/repo/app"},
-			rebuildFiles:    map[string]struct{}{"/repo/app/compose.yml": {}},
-			dockerfiles:     map[string]struct{}{"/repo/app/Dockerfile": {}},
-			localSecretDirs: map[string]struct{}{"/repo/secrets": {}},
-			isLocalSecret:   func(path string) bool { return filepath.Ext(path) == ".age" },
+			filePaths:           []string{"/repo/app/compose.yml", "/repo/app/Dockerfile", "/repo/app/web.env", "/repo/app/data/seed.sql"},
+			directoryPaths:      []string{"/repo/app/data"},
+			buildContexts:       []string{"/repo/app"},
+			rebuildFiles:        map[string]struct{}{"/repo/app/compose.yml": {}},
+			dockerfiles:         map[string]struct{}{"/repo/app/Dockerfile": {}},
+			encryptedSecretDirs: map[string]struct{}{"/repo/secrets": {}},
+			isEncryptedSecret:   func(path string) bool { return filepath.Ext(path) == ".age" },
 		}
 	})
 
@@ -212,8 +212,8 @@ var _ = Describe("stackDependencies.impact", func() {
 		Entry("file inside a build context", "/repo/app/web.env", true, true, "dependency_file"),
 		Entry("bind-mounted directory inside a build context", "/repo/app/data/new.txt", true, true, "build_context"),
 		Entry("tracked file in a mounted directory", "/repo/app/data/seed.sql", true, true, "dependency_file"),
-		Entry("local secret in a tracked directory", "/repo/secrets/app.age", true, false, "local_secret"),
-		Entry("local secret in another directory", "/repo/other/app.age", false, false, ""),
+		Entry("encrypted secret in a tracked directory", "/repo/secrets/app.age", true, false, "encrypted_secret"),
+		Entry("encrypted secret in another directory", "/repo/other/app.age", false, false, ""),
 		Entry("unrelated file", "/repo/README.md", false, false, ""),
 	)
 

@@ -23,8 +23,8 @@ type fixture struct {
 	stackRoot string
 	docker    *MockDockerClient
 	git       *MockGitClient
-	local     *MockLocalSecretsClient
-	remote    *MockRemoteSecretsClient
+	encrypted *MockEncryptedSecretsClient
+	external  *MockExternalSecretsClient
 }
 
 func newFixture() *fixture {
@@ -36,8 +36,8 @@ func newFixture() *fixture {
 		stackRoot: filepath.Join(repo, "stacks"),
 		docker:    NewMockDockerClient(ctrl),
 		git:       NewMockGitClient(ctrl),
-		local:     NewMockLocalSecretsClient(ctrl),
-		remote:    NewMockRemoteSecretsClient(ctrl),
+		encrypted: NewMockEncryptedSecretsClient(ctrl),
+		external:  NewMockExternalSecretsClient(ctrl),
 	}
 	Expect(os.MkdirAll(f.stackRoot, 0o755)).To(Succeed())
 	f.git.EXPECT().Path().Return(repo).AnyTimes()
@@ -55,8 +55,8 @@ func (f *fixture) reconciler(options ...func(*Reconciler)) *Reconciler {
 	return r
 }
 
-func (f *fixture) withLocalSecrets(r *Reconciler)  { r.lClient = f.local }
-func (f *fixture) withRemoteSecrets(r *Reconciler) { r.rClient = f.remote }
+func (f *fixture) withEncryptedSecrets(r *Reconciler) { r.encClient = f.encrypted }
+func (f *fixture) withExternalSecrets(r *Reconciler)  { r.extClient = f.external }
 
 // write creates a repository file, creating parent directories as needed.
 func (f *fixture) write(path, content string) string {
@@ -107,8 +107,6 @@ func healthy() []api.ContainerSummary { return []api.ContainerSummary{managed(St
 func unhealthy() []api.ContainerSummary {
 	return []api.ContainerSummary{managed(StateRunning, Unhealthy)}
 }
-
-func ptr(value string) *string { return &value }
 
 const webService = "services:\n  web:\n    image: nginx\n"
 const suspendedService = "services:\n  web:\n    image: nginx\n    labels:\n      composeflux.health.suspend: \"true\"\n"

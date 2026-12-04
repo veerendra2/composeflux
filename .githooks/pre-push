@@ -1,0 +1,3 @@
+#!/bin/sh
+# Block pushes that fail lint or tests. Enable with: task hooks
+exec task check

@@ -1,4 +1,4 @@
-# Offline Secrets with Age
+# Encrypted Secrets with Age
 
 ComposeFlux can decrypt [age](https://github.com/FiloSottile/age) encrypted files stored in the Git repository and use
 their values for Compose interpolation. Decryption happens in memory; plaintext is not written to disk.
@@ -11,7 +11,7 @@ their values for Compose interpolation. Decryption happens in memory; plaintext 
   supported.
 - Values are merged in this order: stack root, stack directory, included directory. A later value overrides an earlier
   one. Files in the same directory are merged in filename order.
-- Offline secrets also override remote secrets. A stack-directory value takes precedence over a stack-root value, which
+- Encrypted secrets also override external secrets. A stack-directory value takes precedence over a stack-root value, which
   takes precedence over a value fetched from Bitwarden or Infisical.
 - A `*.age` file must be a regular file. Symbolic links are rejected.
 - Values are available only for Compose interpolation. A container receives a value only when its service references it,
@@ -74,7 +74,7 @@ stacks/                     STACK_PATH
 ## Configure ComposeFlux
 
 Set `AGE_PASSPHRASE` (or the `--age-passphrase` flag) to the passphrase used during encryption. When it is empty,
-offline secrets are disabled and no `*.age` files are read.
+encrypted secrets are disabled and no `*.age` files are read.
 
 ```yaml
 services:

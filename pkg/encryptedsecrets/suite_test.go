@@ -1,4 +1,4 @@
-package localsecrets
+package encryptedsecrets
 
 import (
 	"io"
@@ -9,8 +9,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-func TestLocalSecrets(t *testing.T) {
+func TestEncryptedSecrets(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "LocalSecrets Suite")
+	RunSpecs(t, "EncryptedSecrets Suite")
 }

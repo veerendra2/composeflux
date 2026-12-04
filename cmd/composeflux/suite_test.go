@@ -1,6 +1,6 @@
 package main
 
-//go:generate go tool mockgen -destination=mock_remotesecrets_test.go -package=main -mock_names=Client=MockRemoteSecretsClient github.com/veerendra2/composeflux/pkg/remotesecrets Client
+//go:generate go tool mockgen -destination=mock_externalsecrets_test.go -package=main -mock_names=Client=MockExternalSecretsClient github.com/veerendra2/composeflux/pkg/externalsecrets Client
 
 import (
 	"io"
