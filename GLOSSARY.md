@@ -31,7 +31,7 @@ A one-shot service labelled `composeflux.init=true` whose exit code `0` counts a
 _Avoid_: Job, one-shot container
 
 **Image-Update Exclusion**:
-The `composeflux.image-update.exclude` label that keeps a service out of automatic image updates.
+The `composeflux.image-update.exclude` label. If any service in a **Stack** sets it to `true`, the whole **Stack** is kept out of automatic image updates.
 
 ### Git
 
