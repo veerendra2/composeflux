@@ -11,8 +11,6 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/cli/cli/command"
 	"github.com/docker/cli/cli/config"
-	"github.com/moby/moby/api/types/image"
-	"github.com/moby/moby/api/types/registry"
 	mobyClient "github.com/moby/moby/client"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -46,12 +44,11 @@ var _ = Describe("HasImageUpdates", func() {
 		return project
 	}
 	localImage := func(repoDigests ...string) mobyClient.ImageInspectResult {
-		return mobyClient.ImageInspectResult{InspectResponse: image.InspectResponse{RepoDigests: repoDigests}}
+		return mobyClient.ImageInspectResult{RepoDigests: repoDigests}
 	}
 	remoteImage := func(d digest.Digest) mobyClient.DistributionInspectResult {
-		return mobyClient.DistributionInspectResult{DistributionInspect: registry.DistributionInspect{
-			Descriptor: ocispec.Descriptor{Digest: d},
-		}}
+		return mobyClient.DistributionInspectResult{
+			Descriptor: ocispec.Descriptor{Digest: d}}
 	}
 
 	BeforeEach(func() {

@@ -132,7 +132,7 @@ func NewInfisicalClient(ctx context.Context, cfg InfisicalConfig) (Client, error
 // parseSecretPaths normalizes a comma-separated list of Infisical paths.
 func parseSecretPaths(value string) []string {
 	var paths []string
-	for _, path := range strings.Split(value, ",") {
+	for path := range strings.SplitSeq(value, ",") {
 		if path = strings.TrimSpace(path); path != "" {
 			paths = append(paths, path)
 		}

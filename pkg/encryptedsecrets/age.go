@@ -117,7 +117,6 @@ func (c *ageClient) decryptEnvFile(filePath string, data []byte) (map[string]*st
 
 	result := make(map[string]*string, len(envVars))
 	for key, value := range envVars {
-		value := value
 		result[key] = &value
 	}
 

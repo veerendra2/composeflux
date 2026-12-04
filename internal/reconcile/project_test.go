@@ -32,12 +32,12 @@ var _ = Describe("secret loading", func() {
 		})
 
 		It("overlays root encrypted secrets on external secrets", func() {
-			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": ptr("remote"), "B": ptr("remote")}, nil)
-			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": ptr("local")}, []string{"/secrets.age"}, nil)
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": new("remote"), "B": new("remote")}, nil)
+			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": new("local")}, []string{"/secrets.age"}, nil)
 
 			secrets, files, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(secrets).To(Equal(map[string]*string{"A": ptr("remote"), "B": ptr("local")}))
+			Expect(secrets).To(Equal(map[string]*string{"A": new("remote"), "B": new("local")}))
 			Expect(files).To(Equal([]string{"/secrets.age"}))
 		})
 
@@ -63,13 +63,13 @@ var _ = Describe("secret loading", func() {
 
 		It("interpolates shared and stack secrets and records Compose sources", func() {
 			compose := f.stack("app", "services:\n  web:\n    image: ${IMAGE}:${TAG}\n    environment:\n      DOMAIN: ${DOMAIN}\n")
-			f.encrypted.EXPECT().Decrypt(filepath.Dir(compose)).Return(map[string]*string{"TAG": ptr("2")}, []string{"/app/secrets.age"}, nil)
+			f.encrypted.EXPECT().Decrypt(filepath.Dir(compose)).Return(map[string]*string{"TAG": new("2")}, []string{"/app/secrets.age"}, nil)
 
 			loaded, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app", "DOMAIN=example.com"),
-				map[string]*string{"IMAGE": ptr("nginx"), "TAG": ptr("1"), "UNSET": nil})
+				map[string]*string{"IMAGE": new("nginx"), "TAG": new("1"), "UNSET": nil})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded.project.Services["web"].Image).To(Equal("nginx:2"))
-			Expect(loaded.project.Services["web"].Environment).To(HaveKeyWithValue("DOMAIN", ptr("example.com")))
+			Expect(loaded.project.Services["web"].Environment).To(HaveKeyWithValue("DOMAIN", new("example.com")))
 			Expect(loaded.project.ComposeFiles).To(Equal([]string{compose}))
 			Expect(loaded.encryptedSecretFiles).To(Equal([]string{"/app/secrets.age"}))
 			Expect(loaded.encryptedSecretDirs).To(Equal([]string{filepath.Dir(compose)}))
@@ -81,7 +81,7 @@ var _ = Describe("secret loading", func() {
 			f.write("stacks/shared/b.yml", "services:\n  b:\n    image: ${SHARED_IMAGE}\n")
 			sharedDir := filepath.Join(f.stackRoot, "shared")
 			f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
-			f.encrypted.EXPECT().Decrypt(sharedDir).Return(map[string]*string{"SHARED_IMAGE": ptr("redis")}, []string{"/shared/s.age"}, nil).Times(1)
+			f.encrypted.EXPECT().Decrypt(sharedDir).Return(map[string]*string{"SHARED_IMAGE": new("redis")}, []string{"/shared/s.age"}, nil).Times(1)
 
 			loaded, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
 			Expect(err).NotTo(HaveOccurred())

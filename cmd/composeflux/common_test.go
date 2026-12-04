@@ -102,7 +102,7 @@ var _ = Describe("client initialization", func() {
 	localRepository := func() string {
 		dir := GinkgoT().TempDir()
 		repo, err := git.PlainInitWithOptions(dir, &git.PlainInitOptions{
-			InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName("main")},
+			DefaultBranch: plumbing.NewBranchReferenceName("main"),
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.MkdirAll(filepath.Join(dir, "stacks"), 0o755)).To(Succeed())

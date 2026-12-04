@@ -11,6 +11,7 @@ ComposeFlux is a Go application implementing a GitOps reconciliation loop for Do
 - Read [`GLOSSARY.md`](GLOSSARY.md) first and use its terms in code, logs, docs, and replies (e.g. **Stack**, **Git Sync**, **Encrypted Secrets**). Do not use the listed `_Avoid_` words.
 - Read the relevant ADR in [`docs/adr/`](docs/adr/) before changing behavior it covers. Do not reopen a recorded decision without a new requirement or a concrete conflict.
 - Update `GLOSSARY.md` when a term is introduced or renamed (definitions only, no implementation detail). Propose a new ADR only when a decision is hard to reverse, surprising without context, and a real trade-off; keep it to a short paragraph.
+- Before writing or approving a doc, glossary, or ADR claim, read the code that proves it; [`CODING_STANDARDS.md`](CODING_STANDARDS.md) lists the review rules.
 
 ## Repository Layout
 
@@ -39,17 +40,14 @@ task build   # binary to dist/composeflux
 task fmt     # go fmt ./...
 task lint    # golangci-lint run --timeout 3m
 task test    # go test -race ./...
-task all     # fmt + lint + vet + security + test (full local CI)
+task fix     # go fix modernizers; apply and commit when check reports drift
+task check   # go fix drift + lint + race tests; the pre-push gate
+task hooks   # enable .githooks (run once per clone)
 ```
+
+Tasks pin the Go toolchain to the `go.mod` version. Run `task check`, not bare `go`/`golangci-lint`: newer host Go releases fail the Bitwarden cgo build.
 
 Focused specs: `go test ./internal/reconcile -ginkgo.focus "GitSync"`.
-
-**Before every commit or push, run `task lint` and `task test` locally and fix all findings.** If the host Go toolchain cannot build the Bitwarden cgo SDK (Go 1.27.4+ fails with "disallowed LTO section"), run them in Docker with the Go version from `go.mod`:
-
-```bash
-docker run --rm -v "$PWD":/src -v composeflux-gomod:/go/pkg/mod -w /src -e CGO_ENABLED=1 golang:1.27.3 \
-  sh -c 'go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest && golangci-lint run --timeout 3m && go test -race ./...'
-```
 
 ## Testing
 

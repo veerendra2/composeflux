@@ -108,7 +108,5 @@ func unhealthy() []api.ContainerSummary {
 	return []api.ContainerSummary{managed(StateRunning, Unhealthy)}
 }
 
-func ptr(value string) *string { return &value }
-
 const webService = "services:\n  web:\n    image: nginx\n"
 const suspendedService = "services:\n  web:\n    image: nginx\n    labels:\n      composeflux.health.suspend: \"true\"\n"
