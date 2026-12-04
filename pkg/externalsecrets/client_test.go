@@ -1,4 +1,4 @@
-package remotesecrets
+package externalsecrets
 
 import (
 	"context"
@@ -34,7 +34,7 @@ var _ = Describe("Config", func() {
 		Entry("none configured", Config{}, "", ""),
 		Entry("valid bitwarden", Config{Bitwarden: validBitwarden}, "bitwarden", ""),
 		Entry("valid infisical", Config{Infisical: validInfisical}, "infisical", ""),
-		Entry("both providers", Config{Bitwarden: validBitwarden, Infisical: validInfisical}, "", "multiple remote secrets providers"),
+		Entry("both providers", Config{Bitwarden: validBitwarden, Infisical: validInfisical}, "", "multiple external secrets providers"),
 		Entry("incomplete bitwarden", Config{Bitwarden: BitwardenConfig{AccessToken: "t"}}, "", "bitwarden provider requires"),
 		Entry("incomplete infisical", Config{Infisical: InfisicalConfig{ClientID: "id"}}, "", "infisical provider requires"),
 	)

@@ -26,7 +26,7 @@ func (s *SyncCmd) Run() error {
 	syncCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 
-	slog.Info("Starting one-shot sync")
+	slog.Debug("Starting one-shot sync")
 	if err := rClient.GitSync(syncCtx, true); err != nil {
 		slog.Error("Sync failed", "error", err)
 		return err

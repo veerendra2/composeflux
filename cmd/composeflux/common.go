@@ -12,23 +12,23 @@ import (
 
 	"github.com/veerendra2/composeflux/internal/reconcile"
 	"github.com/veerendra2/composeflux/pkg/dockercompose"
+	"github.com/veerendra2/composeflux/pkg/encryptedsecrets"
+	"github.com/veerendra2/composeflux/pkg/externalsecrets"
 	"github.com/veerendra2/composeflux/pkg/gitrepo"
-	"github.com/veerendra2/composeflux/pkg/localsecrets"
-	"github.com/veerendra2/composeflux/pkg/remotesecrets"
 	"github.com/veerendra2/gopackages/version"
 )
 
 type CommonConfig struct {
-	RemoteSecrets remotesecrets.Config `embed:""`
-	LocalSecrets  localsecrets.Config  `embed:""`
-	Reconciler    reconcile.Config     `embed:"" group:"Reconciler Options:"`
-	Source        gitrepo.Config       `embed:"" group:"Git Source Options:"`
-	DockerCompose dockercompose.Config `embed:"" group:"Docker Compose Options:"`
+	ExternalSecrets  externalsecrets.Config  `embed:""`
+	EncryptedSecrets encryptedsecrets.Config `embed:""`
+	Reconciler       reconcile.Config        `embed:"" group:"Reconciler Options:"`
+	Source           gitrepo.Config          `embed:"" group:"Git Source Options:"`
+	DockerCompose    dockercompose.Config    `embed:"" group:"Docker Compose Options:"`
 }
 
 // Validate checks shared configuration before initializing clients.
 func (c *CommonConfig) Validate() error {
-	if c.Source.DeployKeySecretRef != "" && !c.RemoteSecrets.Configured() {
+	if c.Source.DeployKeySecretRef != "" && !c.ExternalSecrets.Configured() {
 		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden or Infisical credentials")
 	}
 	return c.Reconciler.Validate()
@@ -36,31 +36,31 @@ func (c *CommonConfig) Validate() error {
 
 // InitClients initializes all required clients (secrets, git, docker, reconciler)
 func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, func(), error) {
-	remoteProvider, err := c.RemoteSecrets.Provider()
+	externalProvider, err := c.ExternalSecrets.Provider()
 	if err != nil {
 		return nil, nil, err
 	}
-	localProvider := c.LocalSecrets.Provider()
+	encryptedProvider := c.EncryptedSecrets.Provider()
 
-	rClient, err := remotesecrets.New(ctx, c.RemoteSecrets)
+	extClient, err := externalsecrets.New(ctx, c.ExternalSecrets)
 	if err != nil {
-		slog.Error("Failed to create remote secrets client", "provider", remoteProvider, "error", err)
+		slog.Error("Failed to create external secrets client", "provider", externalProvider, "error", err)
 		return nil, nil, err
 	}
 
 	cleanup := func() {
-		if rClient != nil {
-			rClient.Close()
+		if extClient != nil {
+			extClient.Close()
 		}
 	}
 
-	lClient, err := localsecrets.New(c.LocalSecrets)
+	encClient, err := encryptedsecrets.New(c.EncryptedSecrets)
 	if err != nil {
 		return nil, cleanup, err
 	}
 
 	if c.Source.DeployKeySecretRef != "" {
-		if err := c.writeDeployKey(rClient); err != nil {
+		if err := c.writeDeployKey(extClient); err != nil {
 			return nil, cleanup, err
 		}
 	}
@@ -91,14 +91,14 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 	slog.Info("Docker version", dockerVersion...)
 
 	// Create reconciler
-	reconciler, err := reconcile.New(c.Reconciler, lClient, rClient, gClient, dClient)
+	reconciler, err := reconcile.New(c.Reconciler, encClient, extClient, gClient, dClient)
 	if err != nil {
 		slog.Error("Failed to create reconciler client", "error", err)
 		return nil, cleanup, err
 	}
 
 	slog.Info("Reconciler configured", "stack_path", c.Reconciler.StackPath, "config_file", c.Reconciler.ConfigFile,
-		"remote_secrets_provider", remoteProvider, "local_secrets_provider", localProvider, "git_poll_interval", c.Reconciler.GitInterval,
+		"external_secrets_provider", externalProvider, "encrypted_secrets_provider", encryptedProvider, "git_poll_interval", c.Reconciler.GitInterval,
 		"health_reconcile_interval", c.Reconciler.HealthInterval, "prune_interval", c.Reconciler.PruneInterval,
 		"image_update_cron", c.Reconciler.ImageUpdateSchedule)
 
@@ -106,7 +106,7 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 }
 
 // writeDeployKey fetches the configured SSH key and writes it with restricted permissions.
-func (c *CommonConfig) writeDeployKey(client remotesecrets.Client) error {
+func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 	if client == nil {
 		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden or Infisical credentials")
 	}
@@ -134,7 +134,7 @@ func (c *CommonConfig) writeDeployKey(client remotesecrets.Client) error {
 		return err
 	}
 
-	slog.Info("SSH deploy key fetched and written successfully", "deploy_key_ref", ref, "path", c.Source.SSHKeyPath)
+	slog.Info("SSH deploy key written", "deploy_key_ref", ref, "path", c.Source.SSHKeyPath)
 	return nil
 }
 
@@ -143,7 +143,7 @@ func (c *CommonConfig) writeDeployKey(client remotesecrets.Client) error {
 // OS signals, and a cleanup function that cancels the context and closes clients.
 func (c *CommonConfig) Setup() (*reconcile.Reconciler, context.Context, func(), error) {
 	slog.Info("Version information", version.Info()...)
-	slog.Info("Build context", version.BuildContext()...)
+	slog.Debug("Build context", version.BuildContext()...)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 

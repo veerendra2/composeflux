@@ -1,4 +1,4 @@
-package remotesecrets
+package externalsecrets
 
 import (
 	"context"
@@ -16,7 +16,7 @@ const (
 
 type InfisicalConfig struct {
 	SiteUrl      string `name:"site-url" help:"Site URL" env:"SITE_URL" default:"https://app.infisical.com"`
-	ClientID     string `name:"client-id" help:"Client ID (Universal Auth)" env:"CLIENT_ID" and:"infisical" xor:"remote-provider"`
+	ClientID     string `name:"client-id" help:"Client ID (Universal Auth)" env:"CLIENT_ID" and:"infisical" xor:"external-provider"`
 	ClientSecret string `name:"client-secret" help:"Client Secret (Universal Auth)" env:"CLIENT_SECRET" and:"infisical"`
 	Environment  string `name:"environment" help:"Environment slug" env:"ENVIRONMENT" and:"infisical"`
 	ProjectID    string `name:"project-id" help:"Project ID" env:"PROJECT_ID" and:"infisical"`
@@ -132,7 +132,7 @@ func NewInfisicalClient(ctx context.Context, cfg InfisicalConfig) (Client, error
 // parseSecretPaths normalizes a comma-separated list of Infisical paths.
 func parseSecretPaths(value string) []string {
 	var paths []string
-	for _, path := range strings.Split(value, ",") {
+	for path := range strings.SplitSeq(value, ",") {
 		if path = strings.TrimSpace(path); path != "" {
 			paths = append(paths, path)
 		}

@@ -13,35 +13,35 @@ import (
 	"github.com/veerendra2/composeflux/pkg/dockercompose"
 )
 
-var errLocalSecrets = errors.New("local secrets failure")
+var errEncryptedSecrets = errors.New("encrypted secrets failure")
 
 type loadedProject struct {
-	project          *types.Project
-	sources          composeSources
-	localSecretFiles []string
-	localSecretDirs  []string
+	project              *types.Project
+	sources              composeSources
+	encryptedSecretFiles []string
+	encryptedSecretDirs  []string
 }
 
-// loadSharedSecrets merges remote secrets with stack-root local secrets.
+// loadSharedSecrets merges external secrets with stack-root encrypted secrets.
 func (r *Reconciler) loadSharedSecrets(stackRoot string) (map[string]*string, []string, error) {
 	sharedSecrets := make(map[string]*string)
-	if r.rClient != nil {
-		secrets, err := r.rClient.FetchAll()
+	if r.extClient != nil {
+		secrets, err := r.extClient.FetchAll()
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to fetch remote secrets: %w", err)
+			return nil, nil, fmt.Errorf("failed to fetch external secrets: %w", err)
 		}
 		maps.Copy(sharedSecrets, secrets)
 	}
-	if r.lClient == nil {
+	if r.encClient == nil {
 		return sharedSecrets, nil, nil
 	}
 
-	localSecrets, localFiles, err := r.lClient.Decrypt(stackRoot)
+	encryptedSecrets, encryptedFiles, err := r.encClient.Decrypt(stackRoot)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to decrypt root local secrets in %s: %w", stackRoot, err)
+		return nil, nil, fmt.Errorf("failed to decrypt root encrypted secrets in %s: %w", stackRoot, err)
 	}
-	maps.Copy(sharedSecrets, localSecrets)
-	return sharedSecrets, localFiles, nil
+	maps.Copy(sharedSecrets, encryptedSecrets)
+	return sharedSecrets, encryptedFiles, nil
 }
 
 // loadProjectWithSecrets loads a project after applying shared, stack, and included-directory secrets.
@@ -55,15 +55,15 @@ func (r *Reconciler) loadProjectWithSecrets(ctx context.Context, repoPath string
 	}
 	loaded := loadedProject{}
 	directorySecrets := make(map[string]map[string]*string)
-	if r.lClient != nil {
-		loaded.localSecretDirs = append(loaded.localSecretDirs, workingDir)
-		localSecrets, localFiles, err := r.lClient.Decrypt(workingDir)
+	if r.encClient != nil {
+		loaded.encryptedSecretDirs = append(loaded.encryptedSecretDirs, workingDir)
+		encryptedSecrets, encryptedFiles, err := r.encClient.Decrypt(workingDir)
 		if err != nil {
-			return loadedProject{}, fmt.Errorf("%w in %s: %w", errLocalSecrets, workingDir, err)
+			return loadedProject{}, fmt.Errorf("%w in %s: %w", errEncryptedSecrets, workingDir, err)
 		}
-		maps.Copy(stackSecrets, localSecrets)
-		directorySecrets[workingDir] = localSecrets
-		loaded.localSecretFiles = append(loaded.localSecretFiles, localFiles...)
+		maps.Copy(stackSecrets, encryptedSecrets)
+		directorySecrets[workingDir] = encryptedSecrets
+		loaded.encryptedSecretFiles = append(loaded.encryptedSecretFiles, encryptedFiles...)
 	}
 
 	environmentOptions, err := cli.NewProjectOptions(composeCfg.ComposeFiles,
@@ -82,21 +82,21 @@ func (r *Reconciler) loadProjectWithSecrets(ctx context.Context, repoPath string
 		if err != nil {
 			return nil, err
 		}
-		if r.lClient == nil {
+		if r.encClient == nil {
 			return environment, nil
 		}
 		if secrets, seen := directorySecrets[dir]; seen {
 			return secretMapping(environment, secrets), nil
 		}
-		loaded.localSecretDirs = append(loaded.localSecretDirs, dir)
-		localSecrets, localFiles, err := r.lClient.Decrypt(dir)
+		loaded.encryptedSecretDirs = append(loaded.encryptedSecretDirs, dir)
+		encryptedSecrets, encryptedFiles, err := r.encClient.Decrypt(dir)
 		if err != nil {
-			return nil, fmt.Errorf("%w in %s: %w", errLocalSecrets, dir, err)
+			return nil, fmt.Errorf("%w in %s: %w", errEncryptedSecrets, dir, err)
 		}
-		maps.Copy(stackSecrets, localSecrets)
-		directorySecrets[dir] = localSecrets
-		loaded.localSecretFiles = append(loaded.localSecretFiles, localFiles...)
-		return secretMapping(environment, localSecrets), nil
+		maps.Copy(stackSecrets, encryptedSecrets)
+		directorySecrets[dir] = encryptedSecrets
+		loaded.encryptedSecretFiles = append(loaded.encryptedSecretFiles, encryptedFiles...)
+		return secretMapping(environment, encryptedSecrets), nil
 	}
 
 	loaded.sources, err = collectComposeSources(ctx, repoPath, composeCfg.ComposeFiles, workingDir, environmentOptions.Environment, loadDirectorySecrets)

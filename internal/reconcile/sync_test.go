@@ -158,25 +158,25 @@ var _ = Describe("GitSync", func() {
 		Expect(r.GitSync(ctx, false)).To(Succeed())
 	})
 
-	It("redeploys stacks whose local secrets changed", func() {
-		r = f.reconciler(f.withLocalSecrets)
+	It("redeploys stacks whose encrypted secrets changed", func() {
+		r = f.reconciler(f.withEncryptedSecrets)
 		f.stack("app", webService)
 		f.running(map[string][]api.ContainerSummary{"app": healthy()})
 		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/secrets.age", gitrepo.ChangeActionCreate), nil)
-		f.local.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, nil).Times(2)
-		f.local.EXPECT().IsSecretFile(gomock.Any()).DoAndReturn(func(path string) bool { return path != "" }).AnyTimes()
+		f.encrypted.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, nil).Times(2)
+		f.encrypted.EXPECT().IsSecretFile(gomock.Any()).DoAndReturn(func(path string) bool { return path != "" }).AnyTimes()
 		f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
 		Expect(r.GitSync(ctx, false)).To(Succeed())
 	})
 
 	It("aborts before deployment when stack secrets cannot be decrypted", func() {
-		r = f.reconciler(f.withLocalSecrets)
+		r = f.reconciler(f.withEncryptedSecrets)
 		f.stack("app", webService)
 		f.running(nil)
 		pullNothing()
-		f.local.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, nil)
-		f.local.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, errors.New("bad key"))
-		Expect(r.GitSync(ctx, false)).To(MatchError(errLocalSecrets))
+		f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, nil)
+		f.encrypted.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, errors.New("bad key"))
+		Expect(r.GitSync(ctx, false)).To(MatchError(errEncryptedSecrets))
 	})
 
 	It("returns prune failures", func() {

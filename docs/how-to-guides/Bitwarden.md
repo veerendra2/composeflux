@@ -1,6 +1,6 @@
 # Bitwarden Secrets Manager
 
-Configure [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) as a remote secrets
+Configure [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) as an external secrets
 provider. ComposeFlux fetches every secret in the configured project and exposes each value under its secret key name.
 
 ## 1. Create a project

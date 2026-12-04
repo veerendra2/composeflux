@@ -31,26 +31,26 @@ var _ = Describe("secret loading", func() {
 			Expect(files).To(BeNil())
 		})
 
-		It("overlays root local secrets on remote secrets", func() {
-			f.remote.EXPECT().FetchAll().Return(map[string]*string{"A": ptr("remote"), "B": ptr("remote")}, nil)
-			f.local.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": ptr("local")}, []string{"/secrets.age"}, nil)
+		It("overlays root encrypted secrets on external secrets", func() {
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": new("remote"), "B": new("remote")}, nil)
+			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": new("local")}, []string{"/secrets.age"}, nil)
 
-			secrets, files, err := f.reconciler(f.withRemoteSecrets, f.withLocalSecrets).loadSharedSecrets(f.stackRoot)
+			secrets, files, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(secrets).To(Equal(map[string]*string{"A": ptr("remote"), "B": ptr("local")}))
+			Expect(secrets).To(Equal(map[string]*string{"A": new("remote"), "B": new("local")}))
 			Expect(files).To(Equal([]string{"/secrets.age"}))
 		})
 
 		It("returns remote fetch errors", func() {
-			f.remote.EXPECT().FetchAll().Return(nil, errors.New("unauthorized"))
-			_, _, err := f.reconciler(f.withRemoteSecrets).loadSharedSecrets(f.stackRoot)
-			Expect(err).To(MatchError(ContainSubstring("failed to fetch remote secrets: unauthorized")))
+			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized"))
+			_, _, err := f.reconciler(f.withExternalSecrets).loadSharedSecrets(f.stackRoot)
+			Expect(err).To(MatchError(ContainSubstring("failed to fetch external secrets: unauthorized")))
 		})
 
 		It("returns root decryption errors", func() {
-			f.local.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, errors.New("bad key"))
-			_, _, err := f.reconciler(f.withLocalSecrets).loadSharedSecrets(f.stackRoot)
-			Expect(err).To(MatchError(ContainSubstring("failed to decrypt root local secrets")))
+			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, errors.New("bad key"))
+			_, _, err := f.reconciler(f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
+			Expect(err).To(MatchError(ContainSubstring("failed to decrypt root encrypted secrets")))
 		})
 	})
 
@@ -63,16 +63,16 @@ var _ = Describe("secret loading", func() {
 
 		It("interpolates shared and stack secrets and records Compose sources", func() {
 			compose := f.stack("app", "services:\n  web:\n    image: ${IMAGE}:${TAG}\n    environment:\n      DOMAIN: ${DOMAIN}\n")
-			f.local.EXPECT().Decrypt(filepath.Dir(compose)).Return(map[string]*string{"TAG": ptr("2")}, []string{"/app/secrets.age"}, nil)
+			f.encrypted.EXPECT().Decrypt(filepath.Dir(compose)).Return(map[string]*string{"TAG": new("2")}, []string{"/app/secrets.age"}, nil)
 
-			loaded, err := f.reconciler(f.withLocalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app", "DOMAIN=example.com"),
-				map[string]*string{"IMAGE": ptr("nginx"), "TAG": ptr("1"), "UNSET": nil})
+			loaded, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app", "DOMAIN=example.com"),
+				map[string]*string{"IMAGE": new("nginx"), "TAG": new("1"), "UNSET": nil})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded.project.Services["web"].Image).To(Equal("nginx:2"))
-			Expect(loaded.project.Services["web"].Environment).To(HaveKeyWithValue("DOMAIN", ptr("example.com")))
+			Expect(loaded.project.Services["web"].Environment).To(HaveKeyWithValue("DOMAIN", new("example.com")))
 			Expect(loaded.project.ComposeFiles).To(Equal([]string{compose}))
-			Expect(loaded.localSecretFiles).To(Equal([]string{"/app/secrets.age"}))
-			Expect(loaded.localSecretDirs).To(Equal([]string{filepath.Dir(compose)}))
+			Expect(loaded.encryptedSecretFiles).To(Equal([]string{"/app/secrets.age"}))
+			Expect(loaded.encryptedSecretDirs).To(Equal([]string{filepath.Dir(compose)}))
 		})
 
 		It("decrypts each included directory once and applies its secrets", func() {
@@ -80,33 +80,33 @@ var _ = Describe("secret loading", func() {
 			f.write("stacks/shared/a.yml", "services:\n  a:\n    image: ${SHARED_IMAGE}\n")
 			f.write("stacks/shared/b.yml", "services:\n  b:\n    image: ${SHARED_IMAGE}\n")
 			sharedDir := filepath.Join(f.stackRoot, "shared")
-			f.local.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
-			f.local.EXPECT().Decrypt(sharedDir).Return(map[string]*string{"SHARED_IMAGE": ptr("redis")}, []string{"/shared/s.age"}, nil).Times(1)
+			f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
+			f.encrypted.EXPECT().Decrypt(sharedDir).Return(map[string]*string{"SHARED_IMAGE": new("redis")}, []string{"/shared/s.age"}, nil).Times(1)
 
-			loaded, err := f.reconciler(f.withLocalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+			loaded, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded.project.Services["a"].Image).To(Equal("redis"))
 			Expect(loaded.project.Services["b"].Image).To(Equal("redis"))
-			Expect(loaded.localSecretDirs).To(ContainElement(sharedDir))
-			Expect(loaded.localSecretFiles).To(Equal([]string{"/shared/s.age"}))
+			Expect(loaded.encryptedSecretDirs).To(ContainElement(sharedDir))
+			Expect(loaded.encryptedSecretFiles).To(Equal([]string{"/shared/s.age"}))
 		})
 
-		It("marks stack decryption failures as local secret errors", func() {
+		It("marks stack decryption failures as encrypted secret errors", func() {
 			f.stack("app", webService)
-			f.local.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, errors.New("bad key"))
+			f.encrypted.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, errors.New("bad key"))
 
-			_, err := f.reconciler(f.withLocalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
-			Expect(err).To(MatchError(errLocalSecrets))
+			_, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+			Expect(err).To(MatchError(errEncryptedSecrets))
 		})
 
-		It("marks included-directory decryption failures as local secret errors", func() {
+		It("marks included-directory decryption failures as encrypted secret errors", func() {
 			f.stack("app", "include:\n  - ../shared/a.yml\n")
 			f.write("stacks/shared/a.yml", webService)
-			f.local.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
-			f.local.EXPECT().Decrypt(filepath.Join(f.stackRoot, "shared")).Return(nil, nil, errors.New("bad key"))
+			f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
+			f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "shared")).Return(nil, nil, errors.New("bad key"))
 
-			_, err := f.reconciler(f.withLocalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
-			Expect(err).To(MatchError(errLocalSecrets))
+			_, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+			Expect(err).To(MatchError(errEncryptedSecrets))
 		})
 
 		DescribeTable("returns load errors",
