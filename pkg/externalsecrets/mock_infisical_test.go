@@ -41,6 +41,20 @@ func (m *MockInfisicalClient) EXPECT() *MockInfisicalClientMockRecorder {
 	return m.recorder
 }
 
+// AgentVault mocks base method.
+func (m *MockInfisicalClient) AgentVault() infisical.AgentVaultInterface {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AgentVault")
+	ret0, _ := ret[0].(infisical.AgentVaultInterface)
+	return ret0
+}
+
+// AgentVault indicates an expected call of AgentVault.
+func (mr *MockInfisicalClientMockRecorder) AgentVault() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AgentVault", reflect.TypeOf((*MockInfisicalClient)(nil).AgentVault))
+}
+
 // Auth mocks base method.
 func (m *MockInfisicalClient) Auth() infisical.AuthInterface {
 	m.ctrl.T.Helper()
