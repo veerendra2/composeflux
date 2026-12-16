@@ -8,12 +8,14 @@ on:
       - "**/*.go"
       - "go.mod"
       - "go.sum"
+      - ".github/workflows/ci.yml"
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths:
       - "**/*.go"
       - "go.mod"
       - "go.sum"
+      - ".github/workflows/ci.yml"
 
 jobs:
   golangci-lint:
@@ -57,6 +59,25 @@ jobs:
         with:
           files: coverage.out
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  generate:
+    name: Check Generated Code
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: "go.mod"
+          cache: true
+
+      - name: Check Generated Code Drift
+        run: |
+          go generate ./...
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
 
   docker-build:
     name: Build & Push Dev Image
