@@ -52,3 +52,13 @@ var _ = Describe("New", func() {
 		Expect(err).To(MatchError(ContainSubstring("infisical provider requires")))
 	})
 })
+
+var _ = Describe("ParseSecretPaths", func() {
+	It("trims entries and drops empty paths", func() {
+		Expect(ParseSecretPaths(" /a , ,/b ")).To(Equal([]string{"/a", "/b"}))
+	})
+
+	It("returns nil for an empty value", func() {
+		Expect(ParseSecretPaths(" , ")).To(BeNil())
+	})
+})

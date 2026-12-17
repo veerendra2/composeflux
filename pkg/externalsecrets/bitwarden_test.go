@@ -24,7 +24,7 @@ var _ = Describe("bitwardenClient", func() {
 		client = &bitwardenClient{organizationID: "org", projectID: "project", bwClient: bw}
 	})
 
-	Describe("FetchAll", func() {
+	Describe("FetchPaths", func() {
 		It("returns only secrets belonging to the configured project", func() {
 			project, other := "project", "other"
 			secrets.EXPECT().Sync("org", nil).Return(&sdk.SecretsSyncResponse{Secrets: []sdk.SecretResponse{
@@ -34,7 +34,7 @@ var _ = Describe("bitwardenClient", func() {
 				{Key: "UNASSIGNED", Value: "y"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, err := client.FetchPaths([]string{"/ignored"})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(HaveLen(2))
 			Expect(*result["DB_PASSWORD"]).To(Equal("hunter2"))
@@ -44,7 +44,7 @@ var _ = Describe("bitwardenClient", func() {
 		It("returns sync errors", func() {
 			secrets.EXPECT().Sync("org", nil).Return(nil, errors.New("unauthorized"))
 
-			_, err := client.FetchAll()
+			_, err := client.FetchPaths([]string{"/ignored"})
 			Expect(err).To(MatchError("unauthorized"))
 		})
 	})

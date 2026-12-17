@@ -149,6 +149,36 @@ var _ = Describe("GitSync", func() {
 		})
 	})
 
+	It("fetches external secrets only for stacks with the path label", func() {
+		r = f.reconciler(f.withExternalSecrets)
+		f.stack("app", "services:\n  web:\n    image: ${IMAGE}\n    environment:\n      IMAGE: ${IMAGE}\n    labels:\n      "+LabelExternalSecretsPath+": \"/app,/shared\"\n")
+		f.stack("plain", webService)
+		f.running(nil)
+		pullNothing()
+		f.external.EXPECT().FetchPaths([]string{"/app", "/shared"}).Return(map[string]*string{"IMAGE": new("nginx")}, nil)
+		f.docker.EXPECT().Build(ctx, named("app")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("app")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Environment).To(HaveKeyWithValue("IMAGE", new("nginx")))
+			return nil
+		})
+		f.docker.EXPECT().Build(ctx, named("plain")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("plain")).Return(nil)
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+	})
+
+	It("skips a stack whose external secrets fail and deploys the rest", func() {
+		r = f.reconciler(f.withExternalSecrets)
+		f.stack("broken", "services:\n  web:\n    image: nginx\n    labels:\n      "+LabelExternalSecretsPath+": /broken\n")
+		f.stack("good", "services:\n  web:\n    image: nginx\n    labels:\n      "+LabelExternalSecretsPath+": /good\n")
+		f.running(nil)
+		pullNothing()
+		f.external.EXPECT().FetchPaths([]string{"/broken"}).Return(nil, errors.New("forbidden"))
+		f.external.EXPECT().FetchPaths([]string{"/good"}).Return(nil, nil)
+		f.docker.EXPECT().Build(ctx, named("good")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("good")).Return(nil)
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+	})
+
 	It("redeploys unhealthy stacks", func() {
 		f.stack("app", webService)
 		f.running(map[string][]api.ContainerSummary{"app": unhealthy()})

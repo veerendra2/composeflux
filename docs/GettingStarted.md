@@ -156,6 +156,11 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | -------------------- | ------------------ | ------- | ---------------------------------------------------------------- |
 | `AGE_PASSPHRASE`     | `--age-passphrase` | empty   | Passphrase for `*.age` files. Empty disables encrypted secrets. |
 
+### External secrets
+
+Stacks opt in to external secrets with the `composeflux.external-secrets.path` label; stacks without it receive none.
+See [External secrets](Overview.md#external-secrets).
+
 ### Bitwarden
 
 | Environment variable        | Flag                          | Default                                | Description                   |
@@ -174,7 +179,7 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | `INFISICAL_CLIENT_SECRET` | `--infisical-client-secret` | required with Infisical     | Universal Auth client secret.                                                      |
 | `INFISICAL_ENVIRONMENT`   | `--infisical-environment`   | required with Infisical     | Environment slug, for example `prod`.                                              |
 | `INFISICAL_PROJECT_ID`    | `--infisical-project-id`    | required with Infisical     | Project ID.                                                                        |
-| `INFISICAL_SECRET_PATH`   | `--infisical-secret-path`   | `/`                         | Secret path. Comma-separated paths are allowed; later paths override earlier ones. |
+| `INFISICAL_SECRET_PATH`   | `--infisical-secret-path`   | `/`                         | Secret paths searched for the deploy key. Comma-separated; the first path containing the key is used. |
 | `INFISICAL_SITE_URL`      | `--infisical-site-url`      | `https://app.infisical.com` | Site URL.                                                                          |
 
 ### Docker and logging

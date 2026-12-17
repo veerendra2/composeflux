@@ -3,6 +3,7 @@ package externalsecrets
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 type Config struct {
@@ -11,11 +12,23 @@ type Config struct {
 }
 
 type Client interface {
-	// FetchAll retrieves all secrets from the remote provider.
-	FetchAll() (map[string]*string, error)
+	// FetchPaths retrieves secrets from the given provider paths.
+	// Providers without a path hierarchy ignore the paths and fetch their configured scope.
+	FetchPaths(paths []string) (map[string]*string, error)
 	// Get retrieves one secret by key or ID.
 	Get(id string) (string, error)
 	Close()
+}
+
+// ParseSecretPaths normalizes a comma-separated list of provider paths.
+func ParseSecretPaths(value string) []string {
+	var paths []string
+	for path := range strings.SplitSeq(value, ",") {
+		if path = strings.TrimSpace(path); path != "" {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 // Configured reports whether any external secrets provider configuration is present.

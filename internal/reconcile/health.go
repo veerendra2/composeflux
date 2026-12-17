@@ -39,7 +39,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 			return err
 		}
 
-		sharedSecrets, _, err := r.loadSharedSecrets(stackRoot)
+		rootSecrets, _, err := r.loadRootEncryptedSecrets(stackRoot)
 		if err != nil {
 			return err
 		}
@@ -77,7 +77,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 				continue
 			}
 
-			loaded, err := r.loadProjectWithSecrets(ctx, repoPath, composeCfg, sharedSecrets)
+			loaded, err := r.loadProjectWithSecrets(ctx, repoPath, composeCfg, rootSecrets)
 			if err != nil {
 				if errors.Is(err, errEncryptedSecrets) {
 					return err

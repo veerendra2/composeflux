@@ -9,13 +9,14 @@ import (
 )
 
 const (
-	LabelAppVersion         = "composeflux.version"
-	LabelDeployedAt         = "composeflux.deployed-at"
-	LabelManaged            = "composeflux.managed"
-	LabelImageUpdateExclude = "composeflux.image-update.exclude"
-	LabelSuspend            = "composeflux.health.suspend"
-	LabelInit               = "composeflux.init"
-	ValueTrue               = "true"
+	LabelAppVersion          = "composeflux.version"
+	LabelDeployedAt          = "composeflux.deployed-at"
+	LabelManaged             = "composeflux.managed"
+	LabelImageUpdateExclude  = "composeflux.image-update.exclude"
+	LabelExternalSecretsPath = "composeflux.external-secrets.path"
+	LabelSuspend             = "composeflux.health.suspend"
+	LabelInit                = "composeflux.init"
+	ValueTrue                = "true"
 )
 
 // Deploy deploys the docker compose project with custom labels and environmental variables.

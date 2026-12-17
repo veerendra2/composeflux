@@ -72,11 +72,13 @@ Age-encrypted dotenv files (`*.age`) committed in Git and decrypted in memory.
 _Avoid_: Local secrets, offline secrets, age secrets, vault
 
 **External Secrets**:
-Secrets fetched from a provider (Bitwarden or Infisical); only one provider can be configured.
-_Avoid_: Remote secrets, secrets manager
+Secrets fetched from a provider (Bitwarden or Infisical); only one provider can be configured. A **Stack** receives them only when it sets an external secrets path label.
+
+**External Secrets Path**:
+The `composeflux.external-secrets.path` label; a comma-separated list of provider paths whose **External Secrets** are fetched for that **Stack**. A **Stack** without the label receives no **External Secrets**. Providers without a path hierarchy ignore the path values and scope by their configured project.
 
 **Shared Secrets**:
-**External Secrets** and **Encrypted Secrets** at the **Stack Path** root, applied to every **Stack**; a **Stack**'s own **Encrypted Secrets** apply only to it. Later sources override earlier ones: external, then root, then stack, then included directory.
+**Encrypted Secrets** at the **Stack Path** root, applied to every **Stack**; a **Stack**'s own **Encrypted Secrets** apply only to it. **External Secrets** are fetched per **Stack**, and later sources override earlier ones: external, then root, then stack, then included directory.
 
 ### Passes
 

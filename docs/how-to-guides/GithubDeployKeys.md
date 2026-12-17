@@ -55,7 +55,8 @@ volumes:
 This option requires Bitwarden or Infisical credentials. Set `GIT_DEPLOY_KEY_SECRET_REF` to the secret reference:
 
 - **Bitwarden**: the secret ID.
-- **Infisical**: the secret key name, for example `SSH_PRIVATE_KEY`.
+- **Infisical**: the secret key name, for example `SSH_PRIVATE_KEY`. The key is looked up in the paths from
+  `INFISICAL_SECRET_PATH` (default `/`); the first path containing it is used.
 
 At startup, ComposeFlux fetches the value and writes it to `GIT_SSH_KEY_PATH` with mode `0600`. When the reference is
 empty, ComposeFlux uses the key already present at that path.

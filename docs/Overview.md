@@ -166,8 +166,13 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
     Only [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) and
     [Infisical](https://infisical.com/docs) are supported as external providers.
 
-One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
-changing a secret in the provider, run `composeflux sync` to apply it.
+One external provider can be configured at a time. A stack opts in by setting the
+`composeflux.external-secrets.path` label to one or more provider paths; ComposeFlux fetches only those paths for that
+stack. Stacks without the label receive no external secrets. After changing a secret in the provider, run
+`composeflux sync` to apply it.
+
+Bitwarden Secrets Manager has no path hierarchy. There the label opts the stack in and the configured project decides
+which secrets are fetched; path values are ignored.
 
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 
@@ -178,6 +183,8 @@ references it:
 services:
   app:
     image: myapp:latest
+    labels:
+      composeflux.external-secrets.path: "/homeserver/opengym,/homeserver/shared"
     environment:
       DATABASE_PASSWORD: ${DATABASE_PASSWORD}
 ```

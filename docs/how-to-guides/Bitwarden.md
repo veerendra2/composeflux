@@ -1,7 +1,8 @@
 # Bitwarden Secrets Manager
 
 Configure [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) as an external secrets
-provider. ComposeFlux fetches every secret in the configured project and exposes each value under its secret key name.
+provider. ComposeFlux fetches every secret in the configured project for each stack that opts in, and exposes each value
+under its secret key name.
 
 ## 1. Create a project
 
@@ -61,12 +62,18 @@ GIT_DEPLOY_KEY_SECRET_REF=<secret-id>
 
 ## Use the values
 
-Reference the keys in a stack's Compose file:
+Bitwarden Secrets Manager has no path hierarchy. Each stack opts in with the `composeflux.external-secrets.path` label;
+the path value is ignored and the configured `BITWARDEN_PROJECT_ID` remains the scope. Stacks without the label receive
+no external secrets.
+
+Reference the keys in a stack's Compose file and add the label with any non-empty value, conventionally `/`:
 
 ```yaml
 services:
   app:
     image: myapp:latest
+    labels:
+      composeflux.external-secrets.path: "/"
     environment:
       DATABASE_URL: ${DATABASE_URL}
       API_KEY: ${API_KEY}

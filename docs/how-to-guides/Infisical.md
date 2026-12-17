@@ -1,7 +1,7 @@
 # Infisical Secrets Manager
 
 Configure [Infisical](https://infisical.com/docs) as an external secrets provider. ComposeFlux fetches secrets from the
-configured project, environment, and paths, and exposes each value under its secret key name.
+configured project, environment, and the paths listed by each stack, and exposes each value under its secret key name.
 
 ## 1. Create a project
 
@@ -30,17 +30,29 @@ See [Store the key in a secrets manager](GithubDeployKeys.md#store-the-key-in-a-
 
 ![Infisical SSH_PRIVATE_KEY secret](../assets/infisical-ssh-key.png)
 
-## 4. Optional: organize secrets in folders
+## 4. List secret paths on each stack
 
-Set `INFISICAL_SECRET_PATH` to the folder used by ComposeFlux. The default is `/`.
+Put the secrets under one or more folders and list those paths in each stack that needs them using the
+`composeflux.external-secrets.path` label:
 
-Use a comma-separated list to read secrets from several folders, for example `/generic,/apps/prod`:
+```yaml
+services:
+  app:
+    image: myapp:latest
+    labels:
+      composeflux.external-secrets.path: "/generic,/apps/prod"
+```
 
-- If a path cannot be read, ComposeFlux logs a warning and continues with the other paths.
-- If every path fails, the fetch fails.
-- If the same key exists in several paths, the last path's value takes precedence.
+- A stack without the label receives no external secrets.
+- Multiple paths are comma-separated; if the same key exists in several paths, the last path's value takes precedence.
+- If a path cannot be read, ComposeFlux logs a warning and continues with the other paths. If every path fails, the
+  stack is skipped for that pass.
+- Services in the same stack may repeat the label with the same value; conflicting values are rejected.
 
-A common layout is shared secrets in `/generic` and environment overrides in `/apps/prod`.
+A common layout puts shared secrets in `/generic` and environment overrides in `/apps/prod`.
+
+`INFISICAL_SECRET_PATH` does not select stack secrets. It is the comma-separated list of paths searched for
+`GIT_DEPLOY_KEY_SECRET_REF`; the first path containing the key is used. The default is `/`.
 
 ![Infisical secret folders](../assets/infisical-folders.png)
 
@@ -70,7 +82,7 @@ INFISICAL_ENVIRONMENT=prod
 INFISICAL_PROJECT_ID=<project-id>
 
 # Optional
-# INFISICAL_SECRET_PATH=/
+# INFISICAL_SECRET_PATH=/        # paths searched for GIT_DEPLOY_KEY_SECRET_REF
 # INFISICAL_SITE_URL=https://app.infisical.com
 # GIT_DEPLOY_KEY_SECRET_REF=SSH_PRIVATE_KEY
 ```
@@ -81,12 +93,14 @@ The project ID is shown in the project settings.
 
 ## Use the values
 
-Reference the keys in a stack's Compose file:
+Reference the keys in a stack's Compose file and add the label so the stack receives external secrets:
 
 ```yaml
 services:
   app:
     image: myapp:latest
+    labels:
+      composeflux.external-secrets.path: "/generic,/apps/prod"
     environment:
       DATABASE_PASSWORD: ${DATABASE_PASSWORD}
       API_KEY: ${API_KEY}

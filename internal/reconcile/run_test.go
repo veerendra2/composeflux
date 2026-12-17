@@ -117,6 +117,7 @@ var _ = Describe("Run", func() {
 	})
 
 	It("runs image updates on the cron schedule and survives failed checks", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n    labels:\n      "+LabelExternalSecretsPath+": /app\n")
 		f.running(map[string][]api.ContainerSummary{"app": healthy()})
 		r := f.reconciler(f.withExternalSecrets, func(r *Reconciler) {
 			r.gitInterval = time.Hour
@@ -125,9 +126,9 @@ var _ = Describe("Run", func() {
 		checked := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
 		gomock.InOrder(
-			f.external.EXPECT().FetchAll().Return(nil, nil),
-			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized")),
-			f.external.EXPECT().FetchAll().Return(nil, nil).AnyTimes(),
+			f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, nil),
+			f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, errors.New("unauthorized")),
+			f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, nil).AnyTimes(),
 		)
 		f.docker.EXPECT().HasImageUpdates(gomock.Any(), named("app")).DoAndReturn(
 			func(context.Context, *types.Project) (bool, error) {

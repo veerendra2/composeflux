@@ -42,8 +42,9 @@ type bitwardenClient struct {
 	bwClient sdk.BitwardenClientInterface
 }
 
-// FetchAll retrieves all secrets.
-func (c *bitwardenClient) FetchAll() (map[string]*string, error) {
+// FetchPaths retrieves all secrets in the configured project.
+// Bitwarden Secrets Manager has no path hierarchy, so paths are ignored.
+func (c *bitwardenClient) FetchPaths(_ []string) (map[string]*string, error) {
 	resp, err := c.bwClient.Secrets().Sync(c.organizationID, nil)
 	if err != nil {
 		return nil, err

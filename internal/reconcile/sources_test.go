@@ -183,3 +183,63 @@ var _ = Describe("sourceWalkKey", func() {
 		Expect(key([]string{"a", "b"}, "/dir", types.Mapping{"A": "2"})).NotTo(Equal(base))
 	})
 })
+
+var _ = Describe("discoverExternalSecretPaths", func() {
+	var (
+		ctx context.Context
+		f   *fixture
+	)
+
+	discover := func(stack string, environment types.Mapping) ([]string, error) {
+		dir := filepath.Join(f.stackRoot, stack)
+		return discoverExternalSecretPaths(ctx, f.repo, []string{"compose.yml"}, dir, environment, nil)
+	}
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		f = newFixture()
+	})
+
+	It("returns no paths without the label", func() {
+		f.stack("app", webService)
+
+		paths, err := discover("app", types.Mapping{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(paths).To(BeNil())
+	})
+
+	It("collects paths from direct, included, and extended services", func() {
+		f.stack("app", "include:\n  - ../shared/db.yml\nservices:\n  web:\n    extends:\n      file: base.yml\n      service: base\n")
+		f.write("stacks/shared/db.yml", "services:\n  db:\n    labels:\n      "+LabelExternalSecretsPath+": /shared, /app\n")
+		f.write("stacks/app/base.yml", "services:\n  base:\n    labels:\n      - "+LabelExternalSecretsPath+"=/shared, /app\n")
+
+		paths, err := discover("app", types.Mapping{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(paths).To(Equal([]string{"/shared", "/app"}))
+	})
+
+	It("interpolates path variables from the environment", func() {
+		f.stack("app", "services:\n  web:\n    labels:\n      "+label("${ENV_DIR}/app")+"\n")
+
+		paths, err := discover("app", types.Mapping{"ENV_DIR": "/prod"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(paths).To(Equal([]string{"/prod/app"}))
+	})
+
+	It("rejects conflicting label values", func() {
+		f.stack("app", "include:\n  - ../shared/db.yml\nservices:\n  web:\n    labels:\n      "+label("/b")+"\n")
+		f.write("stacks/shared/db.yml", "services:\n  db:\n    labels:\n      "+label("/a")+"\n")
+
+		_, err := discover("app", types.Mapping{})
+		Expect(err).To(MatchError(`conflicting composeflux.external-secrets.path labels: "/a", "/b"`))
+	})
+
+	It("rejects Compose sources outside the repository", func() {
+		_, err := discoverExternalSecretPaths(ctx, f.repo, []string{"/etc/hosts"}, f.stackRoot, types.Mapping{}, nil)
+		Expect(err).To(MatchError(ContainSubstring("invalid compose file path")))
+	})
+})
+
+func label(value string) string {
+	return LabelExternalSecretsPath + ": \"" + value + "\""
+}

@@ -23,33 +23,26 @@ var _ = Describe("secret loading", func() {
 		f = newFixture()
 	})
 
-	Describe("loadSharedSecrets", func() {
-		It("returns an empty map without secret providers", func() {
-			secrets, files, err := f.reconciler().loadSharedSecrets(f.stackRoot)
+	Describe("loadRootEncryptedSecrets", func() {
+		It("returns an empty map without encrypted secrets", func() {
+			secrets, files, err := f.reconciler().loadRootEncryptedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(secrets).To(BeEmpty())
 			Expect(files).To(BeNil())
 		})
 
-		It("overlays root encrypted secrets on external secrets", func() {
-			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": new("remote"), "B": new("remote")}, nil)
-			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": new("local")}, []string{"/secrets.age"}, nil)
+		It("decrypts stack-root encrypted secrets", func() {
+			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"A": new("local")}, []string{"/secrets.age"}, nil)
 
-			secrets, files, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
+			secrets, files, err := f.reconciler(f.withEncryptedSecrets).loadRootEncryptedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(secrets).To(Equal(map[string]*string{"A": new("remote"), "B": new("local")}))
+			Expect(secrets).To(Equal(map[string]*string{"A": new("local")}))
 			Expect(files).To(Equal([]string{"/secrets.age"}))
-		})
-
-		It("returns remote fetch errors", func() {
-			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized"))
-			_, _, err := f.reconciler(f.withExternalSecrets).loadSharedSecrets(f.stackRoot)
-			Expect(err).To(MatchError(ContainSubstring("failed to fetch external secrets: unauthorized")))
 		})
 
 		It("returns root decryption errors", func() {
 			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, errors.New("bad key"))
-			_, _, err := f.reconciler(f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
+			_, _, err := f.reconciler(f.withEncryptedSecrets).loadRootEncryptedSecrets(f.stackRoot)
 			Expect(err).To(MatchError(ContainSubstring("failed to decrypt root encrypted secrets")))
 		})
 	})
@@ -107,6 +100,101 @@ var _ = Describe("secret loading", func() {
 
 			_, err := f.reconciler(f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
 			Expect(err).To(MatchError(errEncryptedSecrets))
+		})
+
+		Describe("external secrets", func() {
+			labeledService := func(paths string) string {
+				return "services:\n  web:\n    image: ${IMAGE}\n    labels:\n      " + LabelExternalSecretsPath + ": \"" + paths + "\"\n"
+			}
+
+			It("fetches only the labeled paths and applies their values", func() {
+				f.stack("app", labeledService("/shared, /app"))
+				f.external.EXPECT().FetchPaths([]string{"/shared", "/app"}).Return(map[string]*string{"IMAGE": new("nginx")}, nil)
+
+				loaded, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(loaded.project.Services["web"].Image).To(Equal("nginx"))
+			})
+
+			It("skips external secrets when the label is absent", func() {
+				f.stack("app", webService)
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("skips external secrets when the label is empty", func() {
+				f.stack("app", labeledService(""))
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app", "IMAGE=nginx"), nil)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("accepts the same label on several services", func() {
+				f.stack("app", "services:\n  web:\n    image: nginx\n    labels:\n      "+LabelExternalSecretsPath+": /app\n"+
+					"  db:\n    image: postgres\n    labels:\n      "+LabelExternalSecretsPath+": /app\n")
+				f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, nil)
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("finds the label in included and extended services", func() {
+				f.stack("app", "include:\n  - ../shared/db.yml\nservices:\n  web:\n    extends:\n      file: base.yml\n      service: base\n")
+				f.write("stacks/shared/db.yml", "services:\n  db:\n    image: postgres\n    labels:\n      "+LabelExternalSecretsPath+": /app\n")
+				f.write("stacks/app/base.yml", "services:\n  base:\n    image: nginx\n    labels:\n      - "+LabelExternalSecretsPath+"=/app\n")
+				f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, nil)
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("interpolates label paths from the Compose environment", func() {
+				f.stack("app", labeledService("${SECRET_DIR}"))
+				f.external.EXPECT().FetchPaths([]string{"/from-stack"}).Return(nil, nil)
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app", "IMAGE=nginx", "SECRET_DIR=/from-stack"), nil)
+				Expect(err).NotTo(HaveOccurred())
+			})
+
+			It("rejects conflicting labels across services", func() {
+				f.stack("app", "services:\n  web:\n    image: nginx\n    labels:\n      "+LabelExternalSecretsPath+": /a\n"+
+					"  db:\n    image: postgres\n    labels:\n      "+LabelExternalSecretsPath+": /b\n")
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).To(MatchError(ContainSubstring(`conflicting composeflux.external-secrets.path labels: "/a", "/b"`)))
+			})
+
+			It("decrypts included directories once across the external secret scan", func() {
+				sharedDir := filepath.Join(f.stackRoot, "shared")
+				f.stack("app", "include:\n  - ../shared/a.yml\n")
+				f.write("stacks/shared/a.yml", "services:\n  a:\n    image: ${SHARED_IMAGE}\n    labels:\n      "+LabelExternalSecretsPath+": /shared\n")
+				f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(nil, nil, nil)
+				f.encrypted.EXPECT().Decrypt(sharedDir).Return(map[string]*string{"SHARED_IMAGE": new("redis")}, nil, nil).Times(1)
+				f.external.EXPECT().FetchPaths([]string{"/shared"}).Return(nil, nil)
+
+				loaded, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(loaded.project.Services["a"].Image).To(Equal("redis"))
+			})
+
+			It("keeps encrypted secrets above external secrets", func() {
+				f.stack("app", "services:\n  web:\n    image: ${IMAGE}:${TAG}\n    labels:\n      "+LabelExternalSecretsPath+": /app\n")
+				f.external.EXPECT().FetchPaths([]string{"/app"}).Return(map[string]*string{"IMAGE": new("remote"), "TAG": new("remote")}, nil)
+				f.encrypted.EXPECT().Decrypt(filepath.Join(f.stackRoot, "app")).Return(map[string]*string{"IMAGE": new("local")}, nil, nil)
+
+				loaded, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(loaded.project.Services["web"].Image).To(Equal("local:remote"))
+			})
+
+			It("returns external fetch errors", func() {
+				f.stack("app", labeledService("/app"))
+				f.external.EXPECT().FetchPaths([]string{"/app"}).Return(nil, errors.New("unauthorized"))
+
+				_, err := f.reconciler(f.withExternalSecrets).loadProjectWithSecrets(ctx, f.repo, config("app"), nil)
+				Expect(err).To(MatchError(ContainSubstring("failed to fetch external secrets: unauthorized")))
+			})
 		})
 
 		DescribeTable("returns load errors",

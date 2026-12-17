@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	infisical "github.com/infisical/go-sdk"
 )
@@ -20,7 +19,7 @@ type InfisicalConfig struct {
 	ClientSecret string `name:"client-secret" help:"Client Secret (Universal Auth)" env:"CLIENT_SECRET" and:"infisical"`
 	Environment  string `name:"environment" help:"Environment slug" env:"ENVIRONMENT" and:"infisical"`
 	ProjectID    string `name:"project-id" help:"Project ID" env:"PROJECT_ID" and:"infisical"`
-	SecretPath   string `name:"secret-path" help:"Secret path (comma-separated for multiple paths)" env:"SECRET_PATH" default:"/"`
+	SecretPath   string `name:"secret-path" help:"Secret paths searched for the deploy key (comma-separated)" env:"SECRET_PATH" default:"/"`
 }
 
 // configured reports whether any Infisical-specific configuration was supplied.
@@ -64,12 +63,16 @@ func (c *infisicalClient) Get(key string) (string, error) {
 	return "", fmt.Errorf("secret %q not found in any configured path", key)
 }
 
-// FetchAll retrieves all secrets.
-func (c *infisicalClient) FetchAll() (map[string]*string, error) {
+// FetchPaths retrieves secrets from the given paths. Later paths override earlier ones.
+func (c *infisicalClient) FetchPaths(paths []string) (map[string]*string, error) {
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("no secret paths provided")
+	}
+
 	result := make(map[string]*string)
 	var hasSuccess bool
 
-	for _, path := range c.secretPaths {
+	for _, path := range paths {
 		listResult, err := c.infClient.Secrets().ListSecrets(infisical.ListSecretsOptions{
 			Environment: c.environment,
 			ProjectID:   c.projectID,
@@ -116,7 +119,7 @@ func NewInfisicalClient(ctx context.Context, cfg InfisicalConfig) (Client, error
 		return nil, err
 	}
 
-	secretPaths := parseSecretPaths(cfg.SecretPath)
+	secretPaths := ParseSecretPaths(cfg.SecretPath)
 	if len(secretPaths) == 0 {
 		return nil, fmt.Errorf("no secret paths provided in INFISICAL_SECRET_PATH")
 	}
@@ -127,15 +130,4 @@ func NewInfisicalClient(ctx context.Context, cfg InfisicalConfig) (Client, error
 		secretPaths: secretPaths,
 		infClient:   client,
 	}, nil
-}
-
-// parseSecretPaths normalizes a comma-separated list of Infisical paths.
-func parseSecretPaths(value string) []string {
-	var paths []string
-	for path := range strings.SplitSeq(value, ",") {
-		if path = strings.TrimSpace(path); path != "" {
-			paths = append(paths, path)
-		}
-	}
-	return paths
 }

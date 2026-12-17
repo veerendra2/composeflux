@@ -34,7 +34,7 @@ type syncState struct {
 	currentStacks     StackStateMap
 	changedPaths      map[string]gitrepo.ChangeAction
 	force             bool
-	sharedSecrets     map[string]*string
+	rootSecrets       map[string]*string
 	sharedSecretFiles []string
 	sharedSecretDir   string
 	retryStacks       map[string]bool
@@ -81,7 +81,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	sharedSecrets, sharedSecretFiles, err := r.loadSharedSecrets(stackRoot)
+	rootSecrets, sharedSecretFiles, err := r.loadRootEncryptedSecrets(stackRoot)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		currentStacks:     currentStacks,
 		changedPaths:      changedPaths,
 		force:             pending.force,
-		sharedSecrets:     sharedSecrets,
+		rootSecrets:       rootSecrets,
 		sharedSecretFiles: sharedSecretFiles,
 		sharedSecretDir:   sharedSecretDir,
 		retryStacks:       pending.retryStacks,
@@ -148,7 +148,7 @@ func (r *Reconciler) selectStacks(
 	selected := make(map[string]loadedStack)
 	loadFailures := 0
 	for _, composeCfg := range composeCfgs {
-		loaded, err := r.loadProjectWithSecrets(ctx, state.repoPath, composeCfg, state.sharedSecrets)
+		loaded, err := r.loadProjectWithSecrets(ctx, state.repoPath, composeCfg, state.rootSecrets)
 		if err != nil {
 			loadFailures++
 			if errors.Is(err, errEncryptedSecrets) {

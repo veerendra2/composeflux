@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/compose-spec/compose-go/v2/dotenv"
 	"github.com/compose-spec/compose-go/v2/interpolation"
@@ -14,6 +16,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/docker/compose/v5/pkg/remote"
+
+	"github.com/veerendra2/composeflux/pkg/externalsecrets"
 )
 
 type composeSources struct {
@@ -32,12 +36,28 @@ type composeSourceWalker struct {
 	dependencySeen       map[string]struct{}
 	envSeen              map[string]struct{}
 	directoryEnvironment directoryEnvironment
+	externalSecretLabels map[string]struct{}
 	sources              composeSources
 }
 
 var composeRemoteLoaders = []loader.ResourceLoader{
 	remote.NewGitRemoteLoader(nil, false),
 	remote.NewOCIRemoteLoader(nil, false, api.OCIOptions{}),
+}
+
+func newComposeSourceWalker(root string, loadEnvironment directoryEnvironment) composeSourceWalker {
+	return composeSourceWalker{
+		root:                 root,
+		seen:                 make(map[string]struct{}),
+		composeSeen:          make(map[string]struct{}),
+		dependencySeen:       make(map[string]struct{}),
+		envSeen:              make(map[string]struct{}),
+		directoryEnvironment: loadEnvironment,
+		externalSecretLabels: make(map[string]struct{}),
+		sources: composeSources{
+			optionalFiles: make(map[string]struct{}),
+		},
+	}
 }
 
 // collectComposeSources discovers repository-local include, extends, and environment sources.
@@ -51,21 +71,29 @@ func collectComposeSources(ctx context.Context, root string, composeFiles []stri
 		return composeSources{}, err
 	}
 
-	walker := composeSourceWalker{
-		root:                 root,
-		seen:                 make(map[string]struct{}),
-		composeSeen:          make(map[string]struct{}),
-		dependencySeen:       make(map[string]struct{}),
-		envSeen:              make(map[string]struct{}),
-		directoryEnvironment: loadEnvironment,
-		sources: composeSources{
-			optionalFiles: make(map[string]struct{}),
-		},
-	}
+	walker := newComposeSourceWalker(root, loadEnvironment)
 	if err := walker.walk(ctx, composeFiles, workingDir, environment); err != nil {
 		return composeSources{}, err
 	}
 	return walker.sources, nil
+}
+
+// discoverExternalSecretPaths finds the composeflux.external-secrets.path label across a stack's Compose sources.
+func discoverExternalSecretPaths(ctx context.Context, root string, composeFiles []string, workingDir string, environment types.Mapping, loadEnvironment directoryEnvironment) ([]string, error) {
+	root, err := resolvePathWithinRoot(root, root)
+	if err != nil {
+		return nil, err
+	}
+	workingDir, err = resolvePathWithinRoot(root, workingDir)
+	if err != nil {
+		return nil, err
+	}
+
+	walker := newComposeSourceWalker(root, loadEnvironment)
+	if err := walker.walk(ctx, composeFiles, workingDir, environment); err != nil {
+		return nil, err
+	}
+	return walker.externalSecretPaths()
 }
 
 // walk loads one Compose file group and recursively follows its include and extends declarations.
@@ -111,6 +139,9 @@ func (w *composeSourceWalker) walk(ctx context.Context, composeFiles []string, w
 		return fmt.Errorf("failed to load compose sources: %w", err)
 	}
 
+	if err := w.recordExternalSecretLabels(model, environment); err != nil {
+		return err
+	}
 	model, err = interpolateSourceReferences(model, environment)
 	if err != nil {
 		return err
@@ -212,6 +243,9 @@ func (w *composeSourceWalker) walkExtends(ctx context.Context, model map[string]
 		}, sourceLoadOptions)
 		if err != nil {
 			return fmt.Errorf("failed to load extends compose source %s: %w", file, err)
+		}
+		if err := w.recordExternalSecretLabels(extendsModel, environment); err != nil {
+			return err
 		}
 		extendsModel, err = interpolateSourceReferences(extendsModel, environment)
 		if err != nil {
@@ -377,4 +411,47 @@ func (w *composeSourceWalker) addEnvFile(path string) {
 func sourceWalkKey(composeFiles []string, workingDir string, environment types.Mapping) string {
 	digest := sha256.Sum256(fmt.Appendf(nil, "%q%q%q", workingDir, composeFiles, map[string]string(environment)))
 	return string(digest[:])
+}
+
+// recordExternalSecretLabels collects the composeflux.external-secrets.path label from a loaded model.
+func (w *composeSourceWalker) recordExternalSecretLabels(model map[string]any, environment types.Mapping) error {
+	services, ok := model["services"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for name, value := range services {
+		var service types.ServiceConfig
+		if err := loader.Transform(value, &service); err != nil {
+			return fmt.Errorf("failed to parse service %s labels: %w", name, err)
+		}
+		raw, ok := service.Labels[LabelExternalSecretsPath]
+		if !ok {
+			continue
+		}
+		interpolated, err := interpolation.Interpolate(map[string]any{"path": raw}, interpolation.Options{LookupValue: environment.Resolve})
+		if err != nil {
+			return fmt.Errorf("failed to interpolate %s label: %w", LabelExternalSecretsPath, err)
+		}
+		path, _ := interpolated["path"].(string)
+		if path = strings.TrimSpace(path); path != "" {
+			w.externalSecretLabels[path] = struct{}{}
+		}
+	}
+	return nil
+}
+
+// externalSecretPaths returns the stack's configured paths, rejecting conflicting label values.
+func (w *composeSourceWalker) externalSecretPaths() ([]string, error) {
+	values := slices.Sorted(maps.Keys(w.externalSecretLabels))
+	if len(values) == 0 {
+		return nil, nil
+	}
+	if len(values) > 1 {
+		quoted := make([]string, len(values))
+		for i, value := range values {
+			quoted[i] = fmt.Sprintf("%q", value)
+		}
+		return nil, fmt.Errorf("conflicting %s labels: %s", LabelExternalSecretsPath, strings.Join(quoted, ", "))
+	}
+	return externalsecrets.ParseSecretPaths(values[0]), nil
 }

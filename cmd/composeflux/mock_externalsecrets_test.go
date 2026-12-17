@@ -51,19 +51,19 @@ func (mr *MockExternalSecretsClientMockRecorder) Close() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockExternalSecretsClient)(nil).Close))
 }
 
-// FetchAll mocks base method.
-func (m *MockExternalSecretsClient) FetchAll() (map[string]*string, error) {
+// FetchPaths mocks base method.
+func (m *MockExternalSecretsClient) FetchPaths(paths []string) (map[string]*string, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "FetchAll")
+	ret := m.ctrl.Call(m, "FetchPaths", paths)
 	ret0, _ := ret[0].(map[string]*string)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// FetchAll indicates an expected call of FetchAll.
-func (mr *MockExternalSecretsClientMockRecorder) FetchAll() *gomock.Call {
+// FetchPaths indicates an expected call of FetchPaths.
+func (mr *MockExternalSecretsClientMockRecorder) FetchPaths(paths any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchAll", reflect.TypeOf((*MockExternalSecretsClient)(nil).FetchAll))
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FetchPaths", reflect.TypeOf((*MockExternalSecretsClient)(nil).FetchPaths), paths)
 }
 
 // Get mocks base method.

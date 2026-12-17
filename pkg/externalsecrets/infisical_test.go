@@ -41,7 +41,7 @@ var _ = Describe("infisicalClient", func() {
 		}
 	})
 
-	Describe("FetchAll", func() {
+	Describe("FetchPaths", func() {
 		It("merges all paths with later paths taking precedence", func() {
 			secrets.EXPECT().ListSecrets(listOptions("/shared")).Return(infisical.ListSecretsResult{Secrets: []models.Secret{
 				{SecretKey: "A", SecretValue: "shared-a"},
@@ -51,7 +51,7 @@ var _ = Describe("infisicalClient", func() {
 				{SecretKey: "B", SecretValue: "app-b"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, err := client.FetchPaths([]string{"/shared", "/app"})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(HaveLen(2))
 			Expect(*result["A"]).To(Equal("shared-a"))
@@ -64,7 +64,7 @@ var _ = Describe("infisicalClient", func() {
 				{SecretKey: "A", SecretValue: "app-a"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, err := client.FetchPaths([]string{"/shared", "/app"})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(HaveKey("A"))
 		})
@@ -72,8 +72,24 @@ var _ = Describe("infisicalClient", func() {
 		It("fails when every path fails", func() {
 			secrets.EXPECT().ListSecrets(gomock.Any()).Return(infisical.ListSecretsResult{}, errors.New("down")).Times(2)
 
-			_, err := client.FetchAll()
+			_, err := client.FetchPaths([]string{"/shared", "/app"})
 			Expect(err).To(MatchError(ContainSubstring("all configured paths")))
+		})
+
+		It("fetches the requested paths instead of the deploy key paths", func() {
+			secrets.EXPECT().ListSecrets(listOptions("/stack")).Return(infisical.ListSecretsResult{Secrets: []models.Secret{
+				{SecretKey: "ONLY", SecretValue: "stack"},
+			}}, nil)
+
+			result, err := client.FetchPaths([]string{"/stack"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result).To(HaveLen(1))
+			Expect(*result["ONLY"]).To(Equal("stack"))
+		})
+
+		It("rejects an empty path list", func() {
+			_, err := client.FetchPaths(nil)
+			Expect(err).To(MatchError(ContainSubstring("no secret paths provided")))
 		})
 	})
 
