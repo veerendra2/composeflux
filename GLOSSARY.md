@@ -55,8 +55,11 @@ _Avoid_: Cycle, run
 **Git Sync**:
 The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** affected by the change.
 
+**Drift-Based Sync**:
+The default one-shot `composeflux sync`: a **Git Sync** that deploys only **Stacks** that are new, changed in Git, or unhealthy, and skips the rest.
+
 **Force Sync**:
-`composeflux sync`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
+`composeflux sync --force`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
 
 **Change Impact**:
 The decision, from a Git diff and a **Stack**'s dependency paths, whether the **Stack** must be deployed and whether it must be rebuilt.

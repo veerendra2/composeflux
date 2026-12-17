@@ -188,15 +188,25 @@ Every option has an environment variable and a command-line flag. Flags apply to
 
 ### Commands
 
-| Command            | Description                                                              |
-| ------------------ | ------------------------------------------------------------------------ |
-| `composeflux run`  | Daemon mode. Polls Git and reconciles continuously. This is the default. |
-| `composeflux sync` | Performs one forced reconciliation, then exits.                          |
+| Command                    | Description                                                              |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `composeflux run`          | Daemon mode. Polls Git and reconciles continuously. This is the default. |
+| `composeflux sync`         | One-shot drift-based reconciliation, then exits.                         |
+| `composeflux sync --force` | One-shot forced reconciliation of every non-suspended stack, then exits. |
+
+`composeflux sync` pulls Git and deploys only stacks that are new, changed in Git, or unhealthy; stacks that are
+already up to date or suspended are skipped. It exits non-zero if any stack fails to load, build, or deploy, or if
+pruning a stack deleted from Git fails.
+
+| Environment variable | Flag      | Default | Description                                                           |
+| -------------------- | --------- | ------- | --------------------------------------------------------------------- |
+| `SYNC_FORCE`         | `--force` | `false` | `sync` only. Reconcile every non-suspended stack regardless of drift. |
 
 To run a one-shot sync against a running container:
 
 ```bash
 docker exec composeflux /composeflux sync
+docker exec composeflux /composeflux sync --force
 ```
 
 ComposeFlux validates the configuration before starting. `GIT_INTERVAL` must be greater than zero, health and prune
@@ -282,14 +292,14 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
+Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise. A one-shot `composeflux sync` also logs `Skipped stack` with each skipped stack's `reason` (`up_to_date`, `suspended`) and a `Sync summary` of the result.
 
 ## Troubleshooting
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | A change is not deployed yet                  | Wait for `GIT_INTERVAL`, or run `docker exec composeflux /composeflux sync`.                                  |
-| A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
+| A stack is skipped without a clear reason     | `composeflux sync` logs skipped stacks with a reason. In `run` mode, set `LOG_LEVEL=DEBUG`; suspended stacks are logged at debug level. |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |
 | `failed to decrypt age file`                  | See [Encrypted Secrets troubleshooting](how-to-guides/AgeSecrets.md#troubleshooting).                           |

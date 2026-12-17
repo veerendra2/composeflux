@@ -188,6 +188,124 @@ var _ = Describe("GitSync", func() {
 	})
 })
 
+var _ = Describe("Sync", func() {
+	var (
+		ctx context.Context
+		f   *fixture
+		r   *Reconciler
+	)
+
+	BeforeEach(func() {
+		ctx = context.Background()
+		f = newFixture()
+		r = f.reconciler()
+	})
+
+	pullNothing := func() { f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil) }
+
+	It("skips stacks that are already up to date in drift-based mode", func() {
+		f.stack("app", webService)
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		pullNothing()
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{Skipped: 1}))
+	})
+
+	It("deploys new, changed, and unhealthy stacks in drift-based mode", func() {
+		f.stack("new", webService)
+		f.stack("changed", webService)
+		f.stack("unhealthy", webService)
+		f.running(map[string][]api.ContainerSummary{
+			"changed":   healthy(),
+			"unhealthy": unhealthy(),
+		})
+		f.git.EXPECT().Pull(ctx).Return(change("stacks/changed/compose.yml", gitrepo.ChangeActionUpdate), nil)
+		f.docker.EXPECT().Build(ctx, named("new")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("new")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("changed")).Return(nil)
+		f.docker.EXPECT().Build(ctx, named("unhealthy")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("unhealthy")).Return(nil)
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{Deployed: 3}))
+	})
+
+	It("skips suspended stacks in drift-based mode", func() {
+		f.stack("app", suspendedService)
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		pullNothing()
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{Skipped: 1}))
+	})
+
+	It("redeploys every non-suspended stack in forced mode", func() {
+		f.stack("app", suspendedService)
+		f.write("stacks/built/Dockerfile", "FROM scratch\n")
+		f.stack("built", "services:\n  web:\n    build: .\n")
+		f.running(map[string][]api.ContainerSummary{"app": healthy(), "built": healthy()})
+		pullNothing()
+		f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("built")).Return(nil)
+
+		result, err := r.Sync(ctx, SyncOptions{Force: true})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{Deployed: 1, Skipped: 1}))
+	})
+
+	It("reports failed stacks and keeps no pending retry state", func() {
+		f.stack("app", webService)
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
+		f.docker.EXPECT().Up(ctx, named("app")).Return(errors.New("port in use"))
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).To(MatchError(ContainSubstring("failed to deploy stack app: port in use")))
+		Expect(result).To(Equal(SyncResult{Failed: 1}))
+		Expect(r.hasPendingGitSync()).To(BeFalse())
+
+		pullNothing()
+		result, err = r.Sync(ctx, SyncOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{Skipped: 1}))
+	})
+
+	It("reports stack load failures as errors", func() {
+		f.stack("app", "name: renamed\n"+webService)
+		f.running(nil)
+		pullNothing()
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).To(MatchError("1 stack(s) failed to load"))
+		Expect(result).To(Equal(SyncResult{LoadFailed: 1}))
+	})
+
+	It("prunes stacks deleted from Git", func() {
+		f.running(map[string][]api.ContainerSummary{"old": healthy()})
+		pullNothing()
+		f.docker.EXPECT().Down(ctx, "old").Return(nil)
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result).To(Equal(SyncResult{}))
+	})
+
+	It("returns prune failures", func() {
+		pullNothing()
+		f.docker.EXPECT().List(gomock.Any()).Return([]api.Stack{{Name: "old"}}, nil).Times(2)
+		f.docker.EXPECT().Ps(gomock.Any(), "old").Return(healthy(), nil).Times(2)
+		f.docker.EXPECT().Down(gomock.Any(), "old").Return(errors.New("busy"))
+
+		result, err := r.Sync(ctx, SyncOptions{})
+		Expect(err).To(MatchError(ContainSubstring("failed to prune stacks")))
+		Expect(result).To(Equal(SyncResult{}))
+	})
+})
+
 var _ = DescribeTable("deploymentOrder",
 	func(stacks []string, startupOrder []string, expectedFirst []string) {
 		selected := make(map[string]loadedStack)

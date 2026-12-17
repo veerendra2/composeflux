@@ -1,6 +1,6 @@
 # No applied-revision persistence and no retry queue
 
-ComposeFlux stores no record of which Git revision was deployed. Failed deployments in a periodic **Git Sync** are retried on the next Git interval (the existing pending-Git retry), and there is no other retry queue. Two cases stay manual: a crash after the **Local Git Repository** is updated but before deployment finishes, and an image pull that succeeds while the deployment fails. Both can leave healthy stacks on older configuration. Operators correct the Compose configuration and run `composeflux sync` (a **Force Sync**).
+ComposeFlux stores no record of which Git revision was deployed. Failed deployments in a periodic **Git Sync** are retried on the next Git interval (the existing pending-Git retry), and there is no other retry queue. Two cases stay manual: a crash after the **Local Git Repository** is updated but before deployment finishes, and an image pull that succeeds while the deployment fails. Both can leave healthy stacks on older configuration. Operators correct the Compose configuration and run `composeflux sync --force` (a **Force Sync**).
 
 ## Considered Options
 

@@ -65,7 +65,7 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     When a stack builds an image, changing any of its Compose source files rebuilds that image before deployment, even
     if the edit did not touch build arguments. This keeps build-time values from going stale, at the cost of some
     unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files do not trigger a rebuild
-    on their own, unless the file is also inside a tracked build context. Run `composeflux sync` to force a rebuild
+    on their own, unless the file is also inside a tracked build context. Run `composeflux sync --force` to force a rebuild
     after changing one of them.
 
 !!! warning "The project name must match the directory name"
@@ -167,7 +167,7 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
     [Infisical](https://infisical.com/docs) are supported as external providers.
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
-changing a secret in the provider, run `composeflux sync` to apply it.
+changing a secret in the provider, run `composeflux sync --force` to apply it.
 
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 

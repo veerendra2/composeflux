@@ -93,4 +93,4 @@ services:
 ```
 
 Keys that are not referenced are not passed to containers. After changing a secret in Infisical, run
-`composeflux sync` to apply it.
+`composeflux sync --force` to apply it.

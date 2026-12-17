@@ -136,4 +136,4 @@ The script requires `age` and `vim`. It writes binary age files, which ComposeFl
 | A variable is empty in a container            | The service does not reference the variable in its Compose configuration.                                             |
 
 A decryption failure stops the current reconciliation pass. Fix the passphrase or the file, then wait for the next sync
-or run `composeflux sync`.
+or run `composeflux sync --force`.

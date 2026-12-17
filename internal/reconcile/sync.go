@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -40,6 +41,25 @@ type syncState struct {
 	retryStacks       map[string]bool
 }
 
+type stackSkip struct {
+	name   string
+	reason string
+}
+
+// SyncOptions configures a one-shot Sync.
+type SyncOptions struct {
+	// Force reconciles every non-suspended stack regardless of drift.
+	Force bool
+}
+
+// SyncResult summarizes a one-shot Sync.
+type SyncResult struct {
+	Deployed   int
+	Failed     int
+	LoadFailed int
+	Skipped    int
+}
+
 // GitSync pulls changes from the Git repository and deploys stacks which are changed or new.
 // If force is true, all non-suspended stacks are deployed regardless of git diff.
 func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
@@ -61,46 +81,12 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		pending.changes[change.Path] = change.Action
 	}
 
-	repoPath, stackRoot, err := r.sourceRoots()
+	state, composeCfgs, startupOrder, err := r.prepareSync(ctx, pending.changes, pending.force, pending.retryStacks)
 	if err != nil {
 		return err
-	}
-	changedPaths := absoluteChanges(repoPath, pending.changes)
-
-	globalEnv, startupOrder, configFile, err := r.loadStackConfig(stackRoot)
-	if err != nil {
-		return err
-	}
-	composeCfgs, err := discoverComposeStacks(stackRoot, globalEnv)
-	if err != nil {
-		return err
-	}
-	warnMissingStartupOrder(stackRoot, startupOrder)
-
-	currentStacks, err := r.getStackStates(ctx)
-	if err != nil {
-		return err
-	}
-	sharedSecrets, sharedSecretFiles, err := r.loadSharedSecrets(stackRoot)
-	if err != nil {
-		return err
-	}
-	var sharedSecretDir string
-	if r.encClient != nil {
-		sharedSecretDir = stackRoot
 	}
 
-	toDeploy, loadFailures, err := r.selectStacks(ctx, composeCfgs, syncState{
-		repoPath:          repoPath,
-		configFile:        configFile,
-		currentStacks:     currentStacks,
-		changedPaths:      changedPaths,
-		force:             pending.force,
-		sharedSecrets:     sharedSecrets,
-		sharedSecretFiles: sharedSecretFiles,
-		sharedSecretDir:   sharedSecretDir,
-		retryStacks:       pending.retryStacks,
-	})
+	toDeploy, skipped, loadFailures, err := r.selectStacks(ctx, composeCfgs, state)
 	if err != nil {
 		slog.Warn("Stack selection aborted, no deployments attempted", "load_failed", loadFailures, "error", err)
 		return err
@@ -115,7 +101,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		"deployed", len(toDeploy)-len(failedStacks),
 		"deploy_failed", len(failedStacks),
 		"load_failed", loadFailures,
-		"skipped", len(composeCfgs)-len(toDeploy)-loadFailures,
+		"skipped", len(skipped),
 	)
 	clear(pending.changes)
 	pending.force = false
@@ -132,6 +118,119 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 	return nil
 }
 
+// Sync performs a standalone one-shot reconciliation of the stack path. It pulls the
+// Upstream Git Repository, deploys stacks with drift (new, changed, or unhealthy), or every
+// non-suspended stack when Force is set, removes managed stacks deleted from Git, and returns a
+// summary. It keeps no pending state for a later retry; the returned error reports any stack load,
+// build, deployment, or prune failure.
+func (r *Reconciler) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
+	r.reconcileMu.Lock()
+	defer r.reconcileMu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return SyncResult{}, err
+	}
+
+	changedFiles, err := r.gClient.Pull(ctx)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	changes := make(map[string]gitrepo.ChangeAction, len(changedFiles))
+	for _, change := range changedFiles {
+		changes[change.Path] = change.Action
+	}
+
+	state, composeCfgs, startupOrder, err := r.prepareSync(ctx, changes, opts.Force, nil)
+	if err != nil {
+		return SyncResult{}, err
+	}
+
+	toDeploy, skipped, loadFailures, err := r.selectStacks(ctx, composeCfgs, state)
+	if err != nil {
+		slog.Warn("Stack selection aborted, no deployments attempted", "load_failed", loadFailures, "error", err)
+		return SyncResult{LoadFailed: loadFailures}, err
+	}
+	sort.Slice(skipped, func(i, j int) bool { return skipped[i].name < skipped[j].name })
+	for _, skip := range skipped {
+		slog.Info("Skipped stack", "stack_name", skip.name, "reason", skip.reason)
+	}
+
+	failedStacks, deployErr := r.deployStacks(ctx, toDeploy, deploymentOrder(toDeploy, startupOrder))
+	result := SyncResult{
+		Deployed:   len(toDeploy) - len(failedStacks),
+		Failed:     len(failedStacks),
+		LoadFailed: loadFailures,
+		Skipped:    len(skipped),
+	}
+	level := slog.LevelInfo
+	if result.Failed > 0 || result.LoadFailed > 0 {
+		level = slog.LevelWarn
+	}
+	slog.Log(ctx, level, "Sync summary",
+		"deployed", result.Deployed,
+		"deploy_failed", result.Failed,
+		"load_failed", result.LoadFailed,
+		"skipped", result.Skipped,
+	)
+
+	var syncErrors []error
+	if loadFailures > 0 {
+		syncErrors = append(syncErrors, fmt.Errorf("%d stack(s) failed to load", loadFailures))
+	}
+	if deployErr != nil {
+		syncErrors = append(syncErrors, deployErr)
+	}
+	if err := r.PruneStacks(ctx, composeCfgs); err != nil {
+		syncErrors = append(syncErrors, fmt.Errorf("failed to prune stacks: %w", err))
+	}
+	return result, errors.Join(syncErrors...)
+}
+
+// prepareSync loads the Git changes, stack configuration, current Docker state, and shared
+// secrets shared by GitSync and Sync.
+func (r *Reconciler) prepareSync(ctx context.Context, changes map[string]gitrepo.ChangeAction, force bool, retryStacks map[string]bool) (syncState, []dockercompose.ComposeConfig, []string, error) {
+	repoPath, stackRoot, err := r.sourceRoots()
+	if err != nil {
+		return syncState{}, nil, nil, err
+	}
+	changedPaths := absoluteChanges(repoPath, changes)
+
+	globalEnv, startupOrder, configFile, err := r.loadStackConfig(stackRoot)
+	if err != nil {
+		return syncState{}, nil, nil, err
+	}
+	composeCfgs, err := discoverComposeStacks(stackRoot, globalEnv)
+	if err != nil {
+		return syncState{}, nil, nil, err
+	}
+	warnMissingStartupOrder(stackRoot, startupOrder)
+
+	currentStacks, err := r.getStackStates(ctx)
+	if err != nil {
+		return syncState{}, nil, nil, err
+	}
+	sharedSecrets, sharedSecretFiles, err := r.loadSharedSecrets(stackRoot)
+	if err != nil {
+		return syncState{}, nil, nil, err
+	}
+	var sharedSecretDir string
+	if r.encClient != nil {
+		sharedSecretDir = stackRoot
+	}
+
+	return syncState{
+		repoPath:          repoPath,
+		configFile:        configFile,
+		currentStacks:     currentStacks,
+		changedPaths:      changedPaths,
+		force:             force,
+		sharedSecrets:     sharedSecrets,
+		sharedSecretFiles: sharedSecretFiles,
+		sharedSecretDir:   sharedSecretDir,
+		retryStacks:       retryStacks,
+	}, composeCfgs, startupOrder, nil
+}
+
 // hasPendingGitSync reports whether a pulled change set still requires successful reconciliation.
 func (r *Reconciler) hasPendingGitSync() bool {
 	r.reconcileMu.Lock()
@@ -140,19 +239,21 @@ func (r *Reconciler) hasPendingGitSync() bool {
 }
 
 // selectStacks loads each source stack and selects those requiring deployment or rebuilding.
+// It also returns the stacks that were skipped and why.
 func (r *Reconciler) selectStacks(
 	ctx context.Context,
 	composeCfgs []dockercompose.ComposeConfig,
 	state syncState,
-) (map[string]loadedStack, int, error) {
+) (map[string]loadedStack, []stackSkip, int, error) {
 	selected := make(map[string]loadedStack)
+	var skipped []stackSkip
 	loadFailures := 0
 	for _, composeCfg := range composeCfgs {
 		loaded, err := r.loadProjectWithSecrets(ctx, state.repoPath, composeCfg, state.sharedSecrets)
 		if err != nil {
 			loadFailures++
 			if errors.Is(err, errEncryptedSecrets) {
-				return nil, loadFailures, err
+				return nil, nil, loadFailures, err
 			}
 			slog.Warn("Failed to load stack, skipping", "stack_path", composeCfg.WorkingDir, "error", err)
 			continue
@@ -160,6 +261,7 @@ func (r *Reconciler) selectStacks(
 
 		if hasProjectLabel(loaded.project, LabelSuspend) {
 			slog.Debug("Skipping suspended stack", "stack_name", loaded.project.Name)
+			skipped = append(skipped, stackSkip{name: loaded.project.Name, reason: "suspended"})
 			continue
 		}
 
@@ -219,9 +321,11 @@ func (r *Reconciler) selectStacks(
 		}
 		if impact.deploy {
 			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: reason}
+		} else {
+			skipped = append(skipped, stackSkip{name: loaded.project.Name, reason: "up_to_date"})
 		}
 	}
-	return selected, loadFailures, nil
+	return selected, skipped, loadFailures, nil
 }
 
 // deployStacks builds and deploys selected stacks, returning failed stacks for targeted retries.

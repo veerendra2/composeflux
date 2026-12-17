@@ -4,9 +4,12 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/veerendra2/composeflux/internal/reconcile"
 )
 
 type SyncCmd struct {
+	Force        bool `name:"force" help:"Reconcile all non-suspended stacks regardless of drift" env:"SYNC_FORCE" default:"false"`
 	CommonConfig `embed:""`
 }
 
@@ -15,7 +18,7 @@ func (s *SyncCmd) AfterApply() error {
 	return s.Validate()
 }
 
-// Run performs one forced reconciliation and then exits.
+// Run performs one-shot reconciliation (drift-based unless --force) and then exits.
 func (s *SyncCmd) Run() error {
 	rClient, ctx, cleanup, err := s.Setup()
 	if err != nil {
@@ -26,12 +29,23 @@ func (s *SyncCmd) Run() error {
 	syncCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
 	defer cancel()
 
-	slog.Debug("Starting one-shot sync")
-	if err := rClient.GitSync(syncCtx, true); err != nil {
-		slog.Error("Sync failed", "error", err)
+	slog.Debug("Starting one-shot sync", "force", s.Force)
+	result, err := rClient.Sync(syncCtx, reconcile.SyncOptions{Force: s.Force})
+	if err != nil {
+		slog.Error("Sync failed",
+			"deployed", result.Deployed,
+			"deploy_failed", result.Failed,
+			"load_failed", result.LoadFailed,
+			"skipped", result.Skipped,
+			"error", err,
+		)
 		return err
 	}
 
-	slog.Info("One-shot sync finished")
+	slog.Info("One-shot sync finished",
+		"force", s.Force,
+		"deployed", result.Deployed,
+		"skipped", result.Skipped,
+	)
 	return nil
 }
