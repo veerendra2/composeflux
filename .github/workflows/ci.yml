@@ -17,6 +17,9 @@ on:
       - "go.sum"
       - ".github/workflows/ci.yml"
 
+permissions:
+  contents: read
+
 jobs:
   golangci-lint:
     name: Lint Source Code
@@ -63,9 +66,15 @@ jobs:
   generate:
     name: Check Generated Code
     runs-on: ubuntu-latest
+    # CGO and gcc are required: mockgen loads the Bitwarden SDK package (cgo).
+    # ubuntu-latest ships gcc; pin CGO_ENABLED so a runner change fails loudly.
+    env:
+      CGO_ENABLED: "1"
     steps:
       - name: Check out code
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Go
         uses: actions/setup-go@v7.1.0
@@ -76,13 +85,26 @@ jobs:
       - name: Check Generated Code Drift
         run: |
           go generate ./...
-          git diff --exit-code
-          test -z "$(git ls-files --others --exclude-standard)"
+          drift=0
+          tracked="$(git diff HEAD --name-only)"
+          if [ -n "$tracked" ]; then
+            echo "::error::go generate modified tracked files:"
+            echo "$tracked"
+            git diff HEAD
+            drift=1
+          fi
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [ -n "$untracked" ]; then
+            echo "::error::go generate produced untracked files:"
+            echo "$untracked"
+            drift=1
+          fi
+          exit "$drift"
 
   docker-build:
     name: Build & Push Dev Image
     if: contains(github.event.pull_request.labels.*.name, 'build')
-    needs: [golangci-lint, test]
+    needs: [golangci-lint, test, generate]
     uses: ./.github/workflows/docker-build-push.yml
     permissions:
       contents: read
