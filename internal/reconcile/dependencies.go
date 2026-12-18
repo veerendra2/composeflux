@@ -36,6 +36,7 @@ type stackDependencies struct {
 type changeImpact struct {
 	deploy  bool
 	build   bool
+	reason  string
 	matches []changeMatch
 }
 

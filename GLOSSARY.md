@@ -59,7 +59,7 @@ The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deplo
 `composeflux sync`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
 
 **Change Impact**:
-The decision, from a Git diff and a **Stack**'s dependency paths, whether the **Stack** must be deployed and whether it must be rebuilt.
+The decision whether a **Stack** must be deployed and whether it must be rebuilt: because it is new, unhealthy, retried or force-synced, or because a Git diff touches its dependency paths.
 _Avoid_: Drift
 
 **Prune**:
