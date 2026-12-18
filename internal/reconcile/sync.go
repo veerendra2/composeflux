@@ -177,48 +177,35 @@ func (r *Reconciler) selectStacks(
 		}
 
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
-
 		retryBuild, retry := state.retryStacks[loaded.project.Name]
-		impact := changeImpact{}
-		reason := "changed"
-		switch {
-		case retry:
+		impact := decideChangeImpact(stackState{
+			exists:     exists,
+			healthy:    stackInfo.Healthy,
+			retry:      retry,
+			retryBuild: retryBuild,
+			force:      state.force,
+		}, state.changedPaths, dependencies)
+		switch impact.reason {
+		case reasonRetry:
 			slog.Debug("Retrying failed stack", "stack_name", loaded.project.Name, "rebuild", retryBuild)
-			impact = changeImpact{deploy: true, build: retryBuild || state.force}
-			reason = "retry"
-		case !exists:
-			impact = changeImpact{deploy: true, build: true}
-			reason = "new"
-		case !stackInfo.Healthy:
-			impact = changeImpact{deploy: true, build: true}
-			reason = "unhealthy"
-		case state.force:
+		case reasonForce:
 			slog.Debug("Stack selected by force sync", "stack_name", loaded.project.Name)
-			impact = changeImpact{deploy: true, build: true}
-			reason = "force"
 		}
-		if len(state.changedPaths) > 0 && (retry || !impact.deploy) {
-			changedImpact := dependencies.impact(state.changedPaths)
-			if changedImpact.deploy {
-				for _, match := range changedImpact.matches {
-					path := match.path
-					if relativePath, err := filepath.Rel(state.repoPath, path); err == nil {
-						path = filepath.ToSlash(relativePath)
-					}
-					slog.Debug("Git change affects stack",
-						"stack_name", loaded.project.Name,
-						"action", string(match.action),
-						"path", path,
-						"reason", match.reason,
-						"rebuild", match.rebuild,
-					)
-				}
-				impact.deploy = true
-				impact.build = impact.build || changedImpact.build
+		for _, match := range impact.matches {
+			path := match.path
+			if relativePath, err := filepath.Rel(state.repoPath, path); err == nil {
+				path = filepath.ToSlash(relativePath)
 			}
+			slog.Debug("Git change affects stack",
+				"stack_name", loaded.project.Name,
+				"action", string(match.action),
+				"path", path,
+				"reason", match.reason,
+				"rebuild", match.rebuild,
+			)
 		}
 		if impact.deploy {
-			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: reason}
+			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: impact.reason}
 		}
 	}
 	return selected, loadFailures, nil
