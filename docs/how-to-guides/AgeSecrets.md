@@ -12,7 +12,7 @@ their values for Compose interpolation. Decryption happens in memory; plaintext 
 - Values are merged in this order: stack root, stack directory, included directory. A later value overrides an earlier
   one. Files in the same directory are merged in filename order.
 - Encrypted secrets also override external secrets. A stack-directory value takes precedence over a stack-root value, which
-  takes precedence over a value fetched from Bitwarden or Infisical.
+  takes precedence over a value fetched from Bitwarden, Infisical, or OpenBao.
 - A `*.age` file must be a regular file. Symbolic links are rejected.
 - Values are available only for Compose interpolation. A container receives a value only when its service references it,
   for example `DATABASE_PASSWORD: ${DATABASE_PASSWORD}`.

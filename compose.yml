@@ -36,6 +36,14 @@ services:
       # INFISICAL_SECRET_PATH: /
       # INFISICAL_SITE_URL: https://app.infisical.com
 
+      # OpenBao Secrets Manager
+      # OPENBAO_ADDR: http://127.0.0.1:8200
+      # OPENBAO_AUTH_METHOD: token
+      # OPENBAO_TOKEN: ${OPENBAO_TOKEN}
+      # OPENBAO_MOUNT_PATH: secret
+      # OPENBAO_SECRET_PATH: composeflux
+      # OPENBAO_CA_CERT: /etc/ssl/openbao-ca.pem
+
       # Logging
       LOG_ADD_SOURCE: ${LOG_ADD_SOURCE}
       LOG_LEVEL: ${LOG_LEVEL}

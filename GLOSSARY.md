@@ -72,7 +72,7 @@ Age-encrypted dotenv files (`*.age`) committed in Git and decrypted in memory.
 _Avoid_: Local secrets, offline secrets, age secrets, vault
 
 **External Secrets**:
-Secrets fetched from a provider (Bitwarden or Infisical); only one provider can be configured.
+Secrets fetched from a provider (Bitwarden, Infisical, or OpenBao); only one provider can be configured.
 _Avoid_: Remote secrets, secrets manager
 
 **Shared Secrets**:

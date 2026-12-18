@@ -44,10 +44,15 @@ var _ = DescribeTable("CommonConfig.Validate",
 		Source:          gitrepo.Config{DeployKeySecretRef: "deploy-key"},
 		ExternalSecrets: externalsecrets.Config{Infisical: externalsecrets.InfisicalConfig{ClientID: "id"}},
 	}, ""),
+	Entry("deploy key with openbao", CommonConfig{
+		Reconciler:      validReconciler,
+		Source:          gitrepo.Config{DeployKeySecretRef: "deploy-key"},
+		ExternalSecrets: externalsecrets.Config{OpenBao: externalsecrets.OpenBaoConfig{Token: "token"}},
+	}, ""),
 	Entry("deploy key without external secrets", CommonConfig{
 		Reconciler: validReconciler,
 		Source:     gitrepo.Config{DeployKeySecretRef: "deploy-key"},
-	}, "--deploy-key-secret-ref requires Bitwarden or Infisical credentials"),
+	}, "--deploy-key-secret-ref requires Bitwarden, Infisical, or OpenBao credentials"),
 	Entry("invalid reconciler configuration", CommonConfig{}, "--git-interval must be greater than zero"),
 )
 
@@ -66,7 +71,7 @@ var _ = Describe("writeDeployKey", func() {
 	})
 
 	It("requires an external secrets client", func() {
-		Expect(cfg.writeDeployKey(nil)).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
+		Expect(cfg.writeDeployKey(nil)).To(MatchError(ContainSubstring("requires Bitwarden, Infisical, or OpenBao credentials")))
 	})
 
 	It("returns secret lookup errors", func() {
@@ -197,7 +202,7 @@ var _ = Describe("client initialization", func() {
 		Expect(err).To(HaveOccurred())
 		Expect(cleanup).To(BeNil())
 
-		Expect((&RunCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
-		Expect((&SyncCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
+		Expect((&RunCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden, Infisical, or OpenBao credentials")))
+		Expect((&SyncCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden, Infisical, or OpenBao credentials")))
 	})
 })

@@ -24,7 +24,7 @@ advisory is published, crediting you unless you prefer otherwise.
 ComposeFlux has access to the Docker socket, the Git deploy key, and decrypted secrets. Reports about the following are
 especially welcome:
 
-- secrets (age, Bitwarden, Infisical, deploy keys) leaking into logs, files, or containers
+- secrets (age, Bitwarden, Infisical, OpenBao, deploy keys) leaking into logs, files, or containers
 - Compose files or paths escaping the repository or stack root
 - running unintended workloads from Git content
 

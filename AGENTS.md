@@ -22,7 +22,7 @@ internal/reconcile/     # Core reconciliation loop, Git sync, health checks, pru
 pkg/dockercompose/      # Docker & Compose SDK wrapper
 pkg/gitrepo/            # Git repository client (go-git wrapper)
 pkg/encryptedsecrets/   # Encrypted secret providers (Age; optional)
-pkg/externalsecrets/    # External secret providers (Bitwarden, Infisical; optional)
+pkg/externalsecrets/    # External secret providers (Bitwarden, Infisical, OpenBao; optional)
 docs/                   # MkDocs documentation (docs/internal/ excluded from the site)
 ```
 

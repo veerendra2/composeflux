@@ -81,5 +81,6 @@ task: Available tasks for this project:
 - [Docker Compose SDK](https://github.com/docker/compose)
 - [Bitwarden Go SDK](https://github.com/bitwarden/sdk-go)
 - [Infisical Go SDK](https://infisical.com/docs/sdks/languages/go)
+- [OpenBao Go API](https://pkg.go.dev/github.com/openbao/openbao/api/v2)
 - [Go Git Examples](https://github.com/go-git/go-git/tree/main/_examples)
 - [MkDocs Docs](https://squidfunk.github.io/mkdocs-material/getting-started/)

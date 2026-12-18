@@ -21,7 +21,7 @@ and deploys the affected stacks without manual intervention.
 | Lightweight and headless | Single container, no UI, no database, no control plane                                                 |
 | Pure Go implementation   | Native Docker Compose SDK, no shell execution                                                          |
 | Encrypted secrets        | Optional [age](https://github.com/FiloSottile/age) support for `*.age` files, decrypted in memory      |
-| External secrets         | Optional Bitwarden Secrets Manager and Infisical support                                               |
+| External secrets         | Optional Bitwarden Secrets Manager, Infisical, and OpenBao support                                     |
 | Automatic image updates  | Scheduled registry checks redeploy stacks when newer images are available                              |
 | Flexible configuration   | Deployment order and shared environment variables                                                      |
 

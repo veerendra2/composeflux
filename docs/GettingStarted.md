@@ -13,7 +13,7 @@ Install ComposeFlux on a Docker host and connect it to a Git repository of Compo
 - Host key trust for the Git host. `github.com` and `gitlab.com` are included in the image; any other SSH host needs a
   `known_hosts` file, as described in
   [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).
-- Optional: an Age passphrase or Bitwarden/Infisical credentials for secrets.
+- Optional: an Age passphrase or Bitwarden/Infisical/OpenBao credentials for secrets.
 
 See [GitHub Deploy Keys](how-to-guides/GithubDeployKeys.md) for creating a read-only key.
 
@@ -76,8 +76,9 @@ between restarts. If the initial sync fails, the process exits with the error in
 
 After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
 
-The SSH deploy key can also be fetched from an external secrets manager (Bitwarden or Infisical) by setting
-`GIT_DEPLOY_KEY_SECRET_REF`. For Bitwarden the value is the secret ID; for Infisical it is the secret key name. See
+The SSH deploy key can also be fetched from an external secrets manager (Bitwarden, Infisical, or OpenBao) by setting
+`GIT_DEPLOY_KEY_SECRET_REF`. For Bitwarden the value is the secret ID; for Infisical it is the secret key name; for
+OpenBao it is a key in one of the configured KV paths. See
 [GitHub Deploy Keys](how-to-guides/GithubDeployKeys.md#store-the-key-in-a-secrets-manager).
 
 !!! note
@@ -147,7 +148,7 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | --------------------------- | ------------------------- | -------------------------- | ------------------------------------------------------------------------------------- |
 | `GIT_BRANCH`                | `--branch`                | `main`                     | Branch to track.                                                                      |
 | `GIT_SSH_KEY_PATH`          | `--ssh-key-path`          | `/.ssh/composeflux_id_rsa` | SSH private key path inside the container.                                            |
-| `GIT_DEPLOY_KEY_SECRET_REF` | `--deploy-key-secret-ref` | empty                      | Secret name or ID in the configured secrets manager. Requires Bitwarden or Infisical. |
+| `GIT_DEPLOY_KEY_SECRET_REF` | `--deploy-key-secret-ref` | empty                      | Secret name or ID in the configured secrets manager. Requires Bitwarden, Infisical, or OpenBao. |
 | `GIT_CLONE_PATH`            | `--clone-path`            | `/opt/compose-stack`       | Local clone directory.                                                                |
 
 ### Encrypted secrets
@@ -176,6 +177,21 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | `INFISICAL_PROJECT_ID`    | `--infisical-project-id`    | required with Infisical     | Project ID.                                                                        |
 | `INFISICAL_SECRET_PATH`   | `--infisical-secret-path`   | `/`                         | Secret path. Comma-separated paths are allowed; later paths override earlier ones. |
 | `INFISICAL_SITE_URL`      | `--infisical-site-url`      | `https://app.infisical.com` | Site URL.                                                                          |
+
+### OpenBao
+
+| Environment variable               | Flag                                 | Default                  | Description                                                                        |
+| ---------------------------------- | ------------------------------------ | ------------------------ | ---------------------------------------------------------------------------------- |
+| `OPENBAO_ADDR`                     | `--openbao-addr`                     | `http://127.0.0.1:8200`  | OpenBao server address.                                                            |
+| `OPENBAO_AUTH_METHOD`              | `--openbao-auth-method`              | `token`                  | Authentication method: `token`, `approle`, or `kubernetes`.                        |
+| `OPENBAO_TOKEN`                    | `--openbao-token`                    | required with token      | Token for token auth.                                                              |
+| `OPENBAO_ROLE_ID`                  | `--openbao-role-id`                  | required with AppRole    | AppRole role ID.                                                                   |
+| `OPENBAO_SECRET_ID`                | `--openbao-secret-id`                | required with AppRole    | AppRole secret ID.                                                                 |
+| `OPENBAO_KUBERNETES_ROLE`          | `--openbao-kubernetes-role`          | required with Kubernetes | Role name for Kubernetes auth.                                                     |
+| `OPENBAO_KUBERNETES_TOKEN_PATH`    | `--openbao-kubernetes-token-path`    | `/var/run/secrets/kubernetes.io/serviceaccount/token` | Service account token path for Kubernetes auth.       |
+| `OPENBAO_MOUNT_PATH`               | `--openbao-mount-path`               | `secret`                 | KV v2 secrets engine mount path.                                                   |
+| `OPENBAO_SECRET_PATH`              | `--openbao-secret-path`              | required with OpenBao    | KV v2 secret path. Comma-separated paths are allowed; later paths override earlier ones. |
+| `OPENBAO_CA_CERT`                  | `--openbao-ca-cert`                  | empty                    | Path to a PEM CA certificate for the OpenBao server.                               |
 
 ### Docker and logging
 
@@ -245,6 +261,14 @@ services:
       # INFISICAL_PROJECT_ID: ${INFISICAL_PROJECT_ID}
       # INFISICAL_SECRET_PATH: /
       # INFISICAL_SITE_URL: https://app.infisical.com
+
+      # OpenBao Secrets Manager
+      # OPENBAO_ADDR: http://127.0.0.1:8200
+      # OPENBAO_AUTH_METHOD: token
+      # OPENBAO_TOKEN: ${OPENBAO_TOKEN}
+      # OPENBAO_MOUNT_PATH: secret
+      # OPENBAO_SECRET_PATH: composeflux
+      # OPENBAO_CA_CERT: /etc/ssl/openbao-ca.pem
 
       # Reconciliation and pruning
       # HEALTH_RECONCILE_INTERVAL: 5m

@@ -41,7 +41,7 @@ and deploys the affected Docker stacks without manual intervention.
 | Lightweight and headless | Single container, no UI, no database, no control plane                                                 |
 | Pure Go implementation   | Native Docker [Compose SDK](https://docs.docker.com/compose/compose-sdk/), no shell execution          |
 | Encrypted secrets        | Keep secrets in Git as [age](https://github.com/FiloSottile/age)-encrypted `*.age` files, decrypted in memory at deploy time |
-| External secrets         | Inject secrets from Bitwarden Secrets Manager or Infisical at deploy time                              |
+| External secrets         | Inject secrets from Bitwarden Secrets Manager, Infisical, or OpenBao at deploy time                    |
 | Automatic image updates  | Scheduled registry checks redeploy stacks when newer images are available                              |
 | Flexible configuration   | Startup order and shared environment variables per stack                                               |
 

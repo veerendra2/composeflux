@@ -52,10 +52,12 @@ volumes:
 
 ### Store the key in a secrets manager
 
-This option requires Bitwarden or Infisical credentials. Set `GIT_DEPLOY_KEY_SECRET_REF` to the secret reference:
+This option requires Bitwarden, Infisical, or OpenBao credentials. Set `GIT_DEPLOY_KEY_SECRET_REF` to the secret reference:
 
 - **Bitwarden**: the secret ID.
 - **Infisical**: the secret key name, for example `SSH_PRIVATE_KEY`.
+- **OpenBao**: a key in one of the configured KV v2 paths, for example `SSH_PRIVATE_KEY`. See
+  [OpenBao Secrets Manager](OpenBao.md).
 
 At startup, ComposeFlux fetches the value and writes it to `GIT_SSH_KEY_PATH` with mode `0600`. When the reference is
 empty, ComposeFlux uses the key already present at that path.

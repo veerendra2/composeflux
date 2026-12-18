@@ -47,6 +47,7 @@ nav:
       - Encrypted Secrets (Age): how-to-guides/AgeSecrets.md
       - Bitwarden Secrets Manager: how-to-guides/Bitwarden.md
       - Infisical Secrets Manager: how-to-guides/Infisical.md
+      - OpenBao Secrets Manager: how-to-guides/OpenBao.md
       - GitHub Deploy Keys: how-to-guides/GithubDeployKeys.md
   - Development: Development.md
 

@@ -29,7 +29,7 @@ type CommonConfig struct {
 // Validate checks shared configuration before initializing clients.
 func (c *CommonConfig) Validate() error {
 	if c.Source.DeployKeySecretRef != "" && !c.ExternalSecrets.Configured() {
-		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden or Infisical credentials")
+		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden, Infisical, or OpenBao credentials")
 	}
 	return c.Reconciler.Validate()
 }
@@ -108,7 +108,7 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 // writeDeployKey fetches the configured SSH key and writes it with restricted permissions.
 func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 	if client == nil {
-		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden or Infisical credentials")
+		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden, Infisical, or OpenBao credentials")
 	}
 
 	ref := c.Source.DeployKeySecretRef

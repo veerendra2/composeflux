@@ -142,7 +142,7 @@ Pruning runs whether stacks are healthy, suspended, or stopped. A suspended stac
 ComposeFlux supports two secret sources, which can be used together:
 
 - **Encrypted secrets**: age-encrypted dotenv files (`*.age`) stored in the Git repository and decrypted in memory.
-- **External secrets**: Bitwarden Secrets Manager or Infisical. Only one external provider can be configured.
+- **External secrets**: Bitwarden Secrets Manager, Infisical, or OpenBao. Only one external provider can be configured.
 
 ### Encrypted Secrets
 
@@ -163,8 +163,9 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
 
 !!! note
 
-    Only [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/) and
-    [Infisical](https://infisical.com/docs) are supported as external providers.
+    Only [Bitwarden Secrets Manager](https://bitwarden.com/help/secrets-manager-overview/),
+    [Infisical](https://infisical.com/docs), and [OpenBao](https://openbao.org/docs/) are supported as external
+    providers.
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
 changing a secret in the provider, run `composeflux sync` to apply it.
@@ -184,6 +185,7 @@ services:
 
 - [Bitwarden Secrets Manager (How-to Guide)](how-to-guides/Bitwarden.md)
 - [Infisical Secrets Manager (How-to Guide)](how-to-guides/Infisical.md)
+- [OpenBao Secrets Manager (How-to Guide)](how-to-guides/OpenBao.md)
 
 ## Git checkout ownership
 
