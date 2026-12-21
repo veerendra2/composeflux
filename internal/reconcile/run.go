@@ -83,11 +83,11 @@ func (r *Reconciler) Run(ctx context.Context) error {
 				ok, remoteSHA, localSHA, err := r.gClient.HasUpdates(checkCtx)
 				slog.Debug("Fetch git updates", "remote_sha", remoteSHA, "local_sha",
 					localSHA, "updates", ok)
-
 				if err != nil {
 					slog.Error("Failed to check git updates", "error", err)
 					return
 				}
+
 				if ok {
 					if err := r.GitSync(checkCtx, false); err != nil {
 						slog.Error("Failed to sync from git", "error", err)
