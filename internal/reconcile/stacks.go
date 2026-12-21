@@ -89,6 +89,9 @@ func (r *Reconciler) getStackStates(ctx context.Context) (StackStateMap, error) 
 				slog.Debug("Container is not healthy", "stack_name", stack.Name, "container", container.Name, "exit_code", container.ExitCode, "status", container.State, "container_health", container.Health)
 				info.Healthy = false
 			}
+			if container.Labels[LabelManaged] != ValueTrue {
+				continue
+			}
 			info.Containers = append(info.Containers, ContainerInfo{
 				Service:    container.Service,
 				ConfigHash: container.Labels[LabelConfigHash],
@@ -99,11 +102,15 @@ func (r *Reconciler) getStackStates(ctx context.Context) (StackStateMap, error) 
 	return states, nil
 }
 
-// stackDrifted reports whether any container's config hash is missing or stale,
-// or a desired service has no container.
+// stackDrifted reports whether any desired service container's config hash is
+// missing or stale, or a desired service has no container. Orphan containers
+// for services outside the project are ignored.
 func stackDrifted(info StackInfo, project *types.Project, desiredDigest string) bool {
 	runningServices := make(map[string]struct{}, len(info.Containers))
 	for _, container := range info.Containers {
+		if _, desired := project.Services[container.Service]; !desired {
+			continue
+		}
 		runningServices[container.Service] = struct{}{}
 		if container.ConfigHash == "" || container.ConfigHash != desiredDigest {
 			return true

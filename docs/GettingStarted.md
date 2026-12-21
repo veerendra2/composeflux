@@ -129,8 +129,8 @@ list.
 
 ## Options
 
-Every option has an environment variable and a command-line flag. Flags apply to both `run` and `sync`, except
-`--force`, which applies to `sync` only.
+Every option has an environment variable and a command-line flag, except `--force`, which is a `sync`-only flag with
+no environment variable. Other flags apply to both `run` and `sync`.
 
 ### Core
 
@@ -198,7 +198,7 @@ Every option has an environment variable and a command-line flag. Flags apply to
 | `composeflux sync --force`  | Redeploys every non-suspended stack regardless of Drift or Git changes, then exits.      |
 
 `composeflux sync` pulls Git, deploys stacks selected by **Change Impact** (including Drift), prunes removed stacks,
-and exits non-zero when the pass or any stack fails.
+and exits non-zero when the pass fails or a Stack build/deploy fails. Per-stack load failures warn and continue.
 
 To run a one-shot sync against a running container:
 
@@ -290,13 +290,13 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`, `drifted`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
+Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`, `drifted`, `image_update`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
 
 ## Troubleshooting
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A change is not deployed yet                  | Wait for `GIT_INTERVAL`, or run `docker exec composeflux /composeflux sync`.                                  |
+| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux sync` or startup/pending Git Sync. |
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |

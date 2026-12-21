@@ -83,11 +83,12 @@ var _ = Describe("stack discovery", func() {
 			}))
 		})
 
-		It("records every container's service and config hash", func() {
+		It("records every managed container's service and config hash", func() {
 			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "app"}}, nil)
 			f.docker.EXPECT().Ps(ctx, "app").Return([]api.ContainerSummary{
 				{Service: "web", State: StateRunning, Labels: map[string]string{LabelManaged: ValueTrue, LabelConfigHash: "hash-a"}},
 				{Service: "api", State: StateRunning, Labels: map[string]string{LabelManaged: ValueTrue, LabelConfigHash: "hash-b"}},
+				{Service: "oneoff", State: StateRunning},
 			}, nil)
 
 			states, err := f.reconciler().getStackStates(ctx)
@@ -126,6 +127,10 @@ var _ = DescribeTable("stackDrifted",
 		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}}}, "hash", []string{"web", "api"}, true),
 	Entry("orphan container with matching hash is ignored",
 		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old", ConfigHash: "hash"}}}, "hash", []string{"web"}, false),
+	Entry("orphan container with stale hash is ignored",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old", ConfigHash: "stale"}}}, "hash", []string{"web"}, false),
+	Entry("orphan container with missing hash is ignored",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old"}}}, "hash", []string{"web"}, false),
 )
 
 var _ = DescribeTable("isContainerHealthy",

@@ -69,10 +69,11 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
 
     When a stack builds an image, changing any of its Compose source files rebuilds that image before deployment, even
     if the edit did not touch build arguments. This keeps build-time values from going stale, at the cost of some
-    unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files do not trigger a rebuild
-    on their own, unless the file is also inside a tracked build context. When such a change alters the rendered service
-    configuration, Drift detection redeploys the stack and rebuilds it if it builds images. Run `composeflux sync --force`
-    to redeploy and rebuild every stack regardless.
+    unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files are selected as Git
+    changes and deploy without a rebuild unless the file is inside a tracked build context. When no earlier reason
+    selects a stack, Drift-triggered deploys (for example a rotated external secret or a missing or stale config-hash
+    label) rebuild the stack if it builds images. Run `composeflux sync --force` to redeploy and rebuild every
+    non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -174,7 +175,7 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
 changing a secret in the provider, run `composeflux sync` to detect the changed rendered configuration and apply it;
-`composeflux sync --force` redeploys every stack regardless of Drift.
+`composeflux sync --force` redeploys every non-suspended stack regardless of Drift.
 
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 

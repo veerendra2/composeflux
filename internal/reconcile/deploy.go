@@ -58,6 +58,11 @@ func (r *Reconciler) Deploy(ctx context.Context, project *types.Project) error {
 	if err != nil {
 		return fmt.Errorf("failed to compute stack config digest: %w", err)
 	}
+	return r.deploy(ctx, project, digest)
+}
+
+// deploy injects labels using a precomputed config digest and deploys the project.
+func (r *Reconciler) deploy(ctx context.Context, project *types.Project, digest string) error {
 	deployedAt := time.Now().Format(time.RFC3339)
 
 	// Add composeflux management labels

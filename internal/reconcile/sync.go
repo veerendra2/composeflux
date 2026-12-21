@@ -18,6 +18,7 @@ import (
 
 type loadedStack struct {
 	project *types.Project
+	digest  string
 	build   bool
 	reason  string
 }
@@ -218,7 +219,7 @@ func (r *Reconciler) selectStacks(
 			)
 		}
 		if impact.deploy {
-			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: impact.reason}
+			selected[loaded.project.Name] = loadedStack{project: loaded.project, digest: digest, build: impact.build, reason: impact.reason}
 		} else if exists && stackInfo.Healthy {
 			slog.Debug("Stack configuration up to date, skipping", "stack_name", loaded.project.Name)
 		}
@@ -241,7 +242,7 @@ func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedS
 				continue
 			}
 		}
-		if err := r.Deploy(ctx, stack.project); err != nil {
+		if err := r.deploy(ctx, stack.project, stack.digest); err != nil {
 			slog.Warn("Failed to deploy stack", "stack_name", name, "error", err)
 			failedStacks[name] = false
 			deployErrors = append(deployErrors, fmt.Errorf("failed to deploy stack %s: %w", name, err))

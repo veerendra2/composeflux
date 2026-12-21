@@ -235,6 +235,52 @@ var _ = Describe("GitSync", func() {
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
 
+		It("ignores orphan containers with stale or missing hashes", func() {
+			f.stack("app", webService)
+			digest := f.projectDigest("app")
+			f.running(map[string][]api.ContainerSummary{"app": {
+				managedContainer("web", digest),
+				managedContainer("old", "stale"),
+				managedContainer("deleted", ""),
+			}})
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("ignores unmanaged one-off containers", func() {
+			f.stack("app", webService)
+			f.running(map[string][]api.ContainerSummary{"app": {
+				managedContainer("web", f.projectDigest("app")),
+				{Service: "oneoff", State: StateRunning},
+			}})
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("writes the pre-build digest label when Build mutates the project", func() {
+			f.write("stacks/built/Dockerfile", "FROM scratch\n")
+			f.stack("built", "services:\n  web:\n    build: .\n")
+			preBuild := f.projectDigest("built")
+			running := map[string][]api.ContainerSummary{"built": nil}
+			f.running(running)
+			pullNothing()
+			f.docker.EXPECT().Build(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				service := project.Services["web"]
+				service.Platform = "linux/amd64"
+				project.Services["web"] = service
+				return nil
+			})
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, preBuild))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+
+			running["built"] = []api.ContainerSummary{managedContainer("web", preBuild)}
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
 		It("keeps reason=changed when a Git change selects a drifted stack", func() {
 			logs := captureLogs()
 			f.stack("app", webService)
