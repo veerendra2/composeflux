@@ -74,7 +74,9 @@ The following configuration deploys every stack under `stacks/` in the repositor
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
 between restarts. If the initial sync fails, the process exits with the error in the log.
 
-After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
+On startup, ComposeFlux deploys new, changed, unhealthy, and Drifted stacks, and skips healthy stacks whose running
+configuration matches Git. After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL`
+(default `5m`).
 
 The SSH deploy key can also be fetched from an external secrets manager (Bitwarden or Infisical) by setting
 `GIT_DEPLOY_KEY_SECRET_REF`. For Bitwarden the value is the secret ID; for Infisical it is the secret key name. See
@@ -118,7 +120,7 @@ ansible-galaxy collection install community.docker   # required by the role
 
 ```bash
 ansible-playbook playbook.yml
-ansible-playbook playbook.yml --tags sync   # force a reconciliation now
+ansible-playbook playbook.yml --tags sync   # reconcile changed or drifted stacks now
 ```
 
 Role variables map to the environment variables below. See the
@@ -127,7 +129,8 @@ list.
 
 ## Options
 
-Every option has an environment variable and a command-line flag. Flags apply to both `run` and `sync`.
+Every option has an environment variable and a command-line flag. Flags apply to both `run` and `sync`, except
+`--force`, which applies to `sync` only.
 
 ### Core
 
@@ -188,15 +191,20 @@ Every option has an environment variable and a command-line flag. Flags apply to
 
 ### Commands
 
-| Command            | Description                                                              |
-| ------------------ | ------------------------------------------------------------------------ |
-| `composeflux run`  | Daemon mode. Polls Git and reconciles continuously. This is the default. |
-| `composeflux sync` | Performs one forced reconciliation, then exits.                          |
+| Command                     | Description                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                 |
+| `composeflux sync`          | Performs one drift-based reconciliation, then exits.                                     |
+| `composeflux sync --force`  | Redeploys every non-suspended stack regardless of Drift or Git changes, then exits.      |
+
+`composeflux sync` pulls Git, deploys stacks selected by **Change Impact** (including Drift), prunes removed stacks,
+and exits non-zero when the pass or any stack fails.
 
 To run a one-shot sync against a running container:
 
 ```bash
 docker exec composeflux /composeflux sync
+docker exec composeflux /composeflux sync --force   # redeploy every non-suspended stack
 ```
 
 ComposeFlux validates the configuration before starting. `GIT_INTERVAL` must be greater than zero, health and prune
@@ -282,7 +290,7 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
+Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`, `drifted`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
 
 ## Troubleshooting
 

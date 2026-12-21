@@ -9,12 +9,17 @@ ComposeFlux reconciles the Docker stacks located under a path (`STACK_PATH`) in 
 deploy key. It is standalone: there is no central management service, UI, or database. Managing stacks on a host
 therefore means running ComposeFlux on that host and pointing `STACK_PATH` at the directory that holds those stacks.
 
-Every `GIT_INTERVAL`, ComposeFlux:
+On startup, when a Git update is detected every `GIT_INTERVAL`, on pending retries, and during `composeflux sync`,
+ComposeFlux:
 
 1. Pulls the Git repository.
-2. Finds the stacks affected by the new commits.
+2. Finds the stacks affected by the new commits or whose running configuration has drifted from Git.
 3. Loads their secrets and deploys them with Docker Compose.
 4. Removes stacks whose directories were deleted from Git.
+
+Each **Git Sync** pass selects stacks by **Change Impact**, including Drift: a healthy stack is redeployed when a
+container's `composeflux.config-hash` label is missing or differs from the desired configuration digest, or when a
+desired service has no container. Healthy stacks that match are skipped.
 
 ## Structure
 
@@ -65,8 +70,9 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     When a stack builds an image, changing any of its Compose source files rebuilds that image before deployment, even
     if the edit did not touch build arguments. This keeps build-time values from going stale, at the cost of some
     unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files do not trigger a rebuild
-    on their own, unless the file is also inside a tracked build context. Run `composeflux sync` to force a rebuild
-    after changing one of them.
+    on their own, unless the file is also inside a tracked build context. When such a change alters the rendered service
+    configuration, Drift detection redeploys the stack and rebuilds it if it builds images. Run `composeflux sync --force`
+    to redeploy and rebuild every stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -167,7 +173,8 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
     [Infisical](https://infisical.com/docs) are supported as external providers.
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
-changing a secret in the provider, run `composeflux sync` to apply it.
+changing a secret in the provider, run `composeflux sync` to detect the changed rendered configuration and apply it;
+`composeflux sync --force` redeploys every stack regardless of Drift.
 
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 
@@ -196,8 +203,9 @@ services:
 
 ## Labels
 
-ComposeFlux adds `composeflux.managed`, `composeflux.version`, and `composeflux.deployed-at` labels to every service
-during deployment. The managed label can be used to list stacks:
+ComposeFlux adds `composeflux.managed`, `composeflux.version`, `composeflux.deployed-at`, and `composeflux.config-hash`
+labels to every service during deployment. The config-hash label holds the desired configuration digest used for Drift
+detection. The managed label can be used to list stacks:
 
 ```bash
 docker ps --filter "label=composeflux.managed=true"

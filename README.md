@@ -37,7 +37,7 @@ and deploys the affected Docker stacks without manual intervention.
 | Feature                  | Description                                                                                            |
 | ------------------------ | ------------------------------------------------------------------------------------------------------ |
 | GitOps driven            | Deployments follow the Git repository                                                                  |
-| Change detection         | Only stacks affected by a commit are redeployed                                                        |
+| Change detection         | Only stacks affected by a commit or configuration drift are redeployed                                 |
 | Lightweight and headless | Single container, no UI, no database, no control plane                                                 |
 | Pure Go implementation   | Native Docker [Compose SDK](https://docs.docker.com/compose/compose-sdk/), no shell execution          |
 | Encrypted secrets        | Keep secrets in Git as [age](https://github.com/FiloSottile/age)-encrypted `*.age` files, decrypted in memory at deploy time |

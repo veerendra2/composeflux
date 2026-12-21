@@ -93,4 +93,5 @@ services:
 ```
 
 Keys that are not referenced are not passed to containers. After changing a secret in Infisical, run
-`composeflux sync` to apply it.
+`composeflux sync` to detect the changed rendered configuration and apply it; `composeflux sync --force` redeploys every
+non-suspended stack regardless of Drift.

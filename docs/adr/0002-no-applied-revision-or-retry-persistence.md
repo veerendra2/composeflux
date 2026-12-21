@@ -1,6 +1,6 @@
 # No applied-revision persistence and no retry queue
 
-ComposeFlux stores no record of which Git revision was deployed. Failed deployments in a periodic **Git Sync** are retried on the next Git interval (the existing pending-Git retry), and there is no other retry queue. Two cases stay manual: a crash after the **Local Git Repository** is updated but before deployment finishes, and an image pull that succeeds while the deployment fails. Both can leave healthy stacks on older configuration. Operators correct the Compose configuration and run `composeflux sync` (a **Force Sync**).
+ComposeFlux stores no record of which Git revision was deployed. Failed deployments in a periodic **Git Sync** are retried on the next Git interval (the existing pending-Git retry), and there is no other retry queue. A crash after the **Local Git Repository** is updated but before deployment finishes leaves running containers with a missing or stale configuration digest, so Drift detection redeploys the stack on startup or the next **Git Sync**. An image pull that succeeds while the deployment fails does not change the rendered configuration digest, so Drift does not cover it; operators correct the Compose configuration and run `composeflux sync --force` (a **Force Sync**).
 
 ## Considered Options
 
@@ -9,4 +9,4 @@ ComposeFlux stores no record of which Git revision was deployed. Failed deployme
 
 ## Consequences
 
-Recovery from a crash mid-sync or from a failed image-update deployment is manual. Do not add persistence or automatic image-deployment retries without explicit maintainer approval.
+Crash-after-pull configuration Drift is recovered automatically by Drift detection on startup or the next **Git Sync**. A stack whose image pull succeeded but deployment failed still needs manual recovery with `composeflux sync --force`. Do not add persistence or automatic image-deployment retries without explicit maintainer approval.
