@@ -73,7 +73,7 @@ The following configuration deploys every stack under `stacks/` in the repositor
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
 between restarts. If the initial sync fails, ComposeFlux logs the error and retries it on the next `GIT_INTERVAL`;
-invalid configuration and client initialization failures still stop startup.
+invalid startup configuration and client initialization failures still stop startup.
 
 After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
 
