@@ -72,7 +72,8 @@ The following configuration deploys every stack under `stacks/` in the repositor
     ```
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
-between restarts. If the initial sync fails, the process exits with the error in the log.
+between restarts. If the initial sync fails, ComposeFlux logs the error and retries it on the next `GIT_INTERVAL`;
+invalid configuration and client initialization failures still stop startup.
 
 After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
 
@@ -272,7 +273,7 @@ volumes:
 ## Verify
 
 ```bash
-# Follow logs. The initial sync reports deployed stacks and any failures.
+# Follow logs. The initial sync reports deployed stacks and any failures; failed syncs retry on GIT_INTERVAL.
 docker compose logs -f
 
 # List managed containers.

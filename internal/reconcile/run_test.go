@@ -47,9 +47,71 @@ var _ = Describe("Run", func() {
 		f.stack("app", webService)
 	})
 
-	It("fails when the initial sync fails", func() {
+	It("keeps running after a failed initial sync and retries it on the next Git tick", func() {
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		retried := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, errors.New("network down"))
-		Expect(f.reconciler().Run(context.Background())).To(MatchError("failed initial sync: network down"))
+		f.git.EXPECT().Pull(gomock.Any()).DoAndReturn(func(context.Context) ([]gitrepo.FileChange, error) {
+			signal(retried)
+			return nil, nil
+		})
+		f.git.EXPECT().HasUpdates(gomock.Any()).Return(false, "", "", nil).AnyTimes()
+
+		done := start(r)
+		Eventually(retried).Should(Receive())
+		Eventually(r.hasPendingGitSync).Should(BeFalse())
+		Expect(done).NotTo(Receive())
+	})
+
+	It("retries a failed initial stack deployment on the next pending retry", func() {
+		f.write("stacks/stack.yml", "startup_order: [app, other]\n")
+		f.stack("other", webService)
+		var listCalls atomic.Int32
+		f.docker.EXPECT().List(gomock.Any()).DoAndReturn(func(context.Context) ([]api.Stack, error) {
+			if listCalls.Add(1) == 1 {
+				return nil, nil
+			}
+			return []api.Stack{{Name: "app"}, {Name: "other"}}, nil
+		}).AnyTimes()
+		f.docker.EXPECT().Ps(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, string) ([]api.ContainerSummary, error) {
+			return healthy(), nil
+		}).AnyTimes()
+		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		deployed := make(chan struct{}, 1)
+		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil).Times(2)
+		f.git.EXPECT().HasUpdates(gomock.Any()).Return(false, "", "", nil).AnyTimes()
+		gomock.InOrder(
+			f.docker.EXPECT().Build(gomock.Any(), named("app")).Return(nil),
+			f.docker.EXPECT().Up(gomock.Any(), named("app")).Return(errors.New("port in use")),
+			f.docker.EXPECT().Build(gomock.Any(), named("other")).Return(nil),
+			f.docker.EXPECT().Up(gomock.Any(), named("other")).Return(nil),
+			f.docker.EXPECT().Up(gomock.Any(), named("app")).DoAndReturn(func(context.Context, *types.Project) error {
+				signal(deployed)
+				return nil
+			}),
+		)
+
+		done := start(r)
+		Eventually(deployed).Should(Receive())
+		Eventually(r.hasPendingGitSync).Should(BeFalse())
+		Expect(done).NotTo(Receive())
+	})
+
+	It("still runs health and prune passes after a failed initial sync", func() {
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		r := f.reconciler(func(r *Reconciler) {
+			r.gitInterval = time.Hour
+			r.healthInterval = tick
+			r.pruneInterval = tick
+		})
+		pruned := make(chan struct{}, 1)
+		f.git.EXPECT().Pull(gomock.Any()).Return(nil, errors.New("network down"))
+		f.docker.EXPECT().Prune(gomock.Any()).Do(func(context.Context) { signal(pruned) }).MinTimes(1)
+
+		done := start(r)
+		Eventually(pruned).Should(Receive())
+		Expect(done).NotTo(Receive())
 	})
 
 	It("syncs when Git has updates and retries pending syncs without fetching", func() {
