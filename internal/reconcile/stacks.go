@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/compose-spec/compose-go/v2/cli"
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 
 	"github.com/veerendra2/composeflux/pkg/dockercompose"
@@ -22,7 +23,14 @@ const (
 type StackStateMap map[string]StackInfo
 
 type StackInfo struct {
-	Healthy bool
+	Healthy    bool
+	Containers []ContainerInfo
+}
+
+// ContainerInfo is the running configuration identity of one managed container.
+type ContainerInfo struct {
+	Service    string
+	ConfigHash string
 }
 
 // buildComposeConfig discovers the primary and override Compose files in a stack directory.
@@ -81,10 +89,32 @@ func (r *Reconciler) getStackStates(ctx context.Context) (StackStateMap, error) 
 				slog.Debug("Container is not healthy", "stack_name", stack.Name, "container", container.Name, "exit_code", container.ExitCode, "status", container.State, "container_health", container.Health)
 				info.Healthy = false
 			}
+			info.Containers = append(info.Containers, ContainerInfo{
+				Service:    container.Service,
+				ConfigHash: container.Labels[LabelConfigHash],
+			})
 		}
 		states[stack.Name] = info
 	}
 	return states, nil
+}
+
+// stackDrifted reports whether any container's config hash is missing or stale,
+// or a desired service has no container.
+func stackDrifted(info StackInfo, project *types.Project, desiredDigest string) bool {
+	runningServices := make(map[string]struct{}, len(info.Containers))
+	for _, container := range info.Containers {
+		runningServices[container.Service] = struct{}{}
+		if container.ConfigHash == "" || container.ConfigHash != desiredDigest {
+			return true
+		}
+	}
+	for service := range project.Services {
+		if _, ok := runningServices[service]; !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // findExistingFiles returns candidate files that exist directly under a directory.

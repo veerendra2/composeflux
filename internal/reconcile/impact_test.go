@@ -30,6 +30,14 @@ var _ = Describe("decideChangeImpact", func() {
 		Entry("retry wins over new", stackState{retry: true}, nil, true, false, reasonRetry),
 		Entry("retry with force rebuilds", stackState{exists: true, healthy: true, retry: true, force: true}, nil, true, true, reasonRetry),
 		Entry("new wins over force", stackState{force: true}, nil, true, true, reasonNew),
+		Entry("drifted stack", stackState{exists: true, healthy: true, drifted: true}, nil, true, false, reasonDrifted),
+		Entry("drifted stack that builds images", stackState{exists: true, healthy: true, drifted: true, buildsImages: true}, nil, true, true, reasonDrifted),
+		Entry("drifted stack with unrelated changes", stackState{exists: true, healthy: true, drifted: true}, map[string]gitrepo.ChangeAction{"/repo/other": gitrepo.ChangeActionUpdate}, true, false, reasonDrifted),
+		Entry("Git change wins over drift", stackState{exists: true, healthy: true, drifted: true, buildsImages: true}, envChange, true, false, reasonChanged),
+		Entry("retry wins over drift", stackState{exists: true, healthy: true, retry: true, drifted: true, buildsImages: true}, nil, true, false, reasonRetry),
+		Entry("new wins over drift", stackState{drifted: true, buildsImages: true}, nil, true, true, reasonNew),
+		Entry("unhealthy wins over drift", stackState{exists: true, drifted: true, buildsImages: true}, nil, true, true, reasonUnhealthy),
+		Entry("force wins over drift", stackState{exists: true, healthy: true, force: true, drifted: true}, nil, true, true, reasonForce),
 	)
 
 	It("returns matches only when Git changes add to the decision", func() {

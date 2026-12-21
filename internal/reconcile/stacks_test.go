@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	"github.com/moby/moby/api/types/container"
 	. "github.com/onsi/ginkgo/v2"
@@ -76,7 +77,25 @@ var _ = Describe("stack discovery", func() {
 
 			states, err := f.reconciler().getStackStates(ctx)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(states).To(Equal(StackStateMap{"ok": {Healthy: true}, "sick": {Healthy: false}}))
+			Expect(states).To(Equal(StackStateMap{
+				"ok":   {Healthy: true, Containers: []ContainerInfo{{Service: "web"}}},
+				"sick": {Healthy: false, Containers: []ContainerInfo{{Service: "web"}, {Service: "web"}}},
+			}))
+		})
+
+		It("records every container's service and config hash", func() {
+			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "app"}}, nil)
+			f.docker.EXPECT().Ps(ctx, "app").Return([]api.ContainerSummary{
+				{Service: "web", State: StateRunning, Labels: map[string]string{LabelManaged: ValueTrue, LabelConfigHash: "hash-a"}},
+				{Service: "api", State: StateRunning, Labels: map[string]string{LabelManaged: ValueTrue, LabelConfigHash: "hash-b"}},
+			}, nil)
+
+			states, err := f.reconciler().getStackStates(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(states["app"].Containers).To(Equal([]ContainerInfo{
+				{Service: "web", ConfigHash: "hash-a"},
+				{Service: "api", ConfigHash: "hash-b"},
+			}))
 		})
 
 		It("returns list errors", func() {
@@ -86,6 +105,28 @@ var _ = Describe("stack discovery", func() {
 		})
 	})
 })
+
+var _ = DescribeTable("stackDrifted",
+	func(info StackInfo, digest string, services []string, expected bool) {
+		project := &types.Project{Services: types.Services{}}
+		for _, service := range services {
+			project.Services[service] = types.ServiceConfig{}
+		}
+		Expect(stackDrifted(info, project, digest)).To(Equal(expected))
+	},
+	Entry("matching hash and service",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}}}, "hash", []string{"web"}, false),
+	Entry("missing hash",
+		StackInfo{Containers: []ContainerInfo{{Service: "web"}}}, "hash", []string{"web"}, true),
+	Entry("mismatched hash",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "old"}}}, "hash", []string{"web"}, true),
+	Entry("mismatched later container",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "web", ConfigHash: "old"}}}, "hash", []string{"web"}, true),
+	Entry("desired service missing a container",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}}}, "hash", []string{"web", "api"}, true),
+	Entry("orphan container with matching hash is ignored",
+		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old", ConfigHash: "hash"}}}, "hash", []string{"web"}, false),
+)
 
 var _ = DescribeTable("isContainerHealthy",
 	func(state, health string, exitCode int, init bool, expected bool) {

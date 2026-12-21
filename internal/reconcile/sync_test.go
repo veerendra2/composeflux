@@ -41,6 +41,7 @@ var _ = Describe("GitSync", func() {
 		f.write("stacks/stack.yml", "startup_order: [db, app, missing, ../escape]\n")
 		f.stack("app", webService)
 		f.stack("db", webService)
+		digest := f.projectDigest("app")
 		f.running(map[string][]api.ContainerSummary{"old": healthy(), "foreign": {{State: StateRunning}}})
 		pullNothing()
 		gomock.InOrder(
@@ -49,6 +50,7 @@ var _ = Describe("GitSync", func() {
 			f.docker.EXPECT().Build(ctx, named("app")).Return(nil),
 			f.docker.EXPECT().Up(ctx, named("app")).DoAndReturn(func(_ context.Context, project *types.Project) error {
 				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelManaged, ValueTrue))
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, digest))
 				return nil
 			}),
 			f.docker.EXPECT().Down(ctx, "old").Return(nil),
@@ -60,17 +62,35 @@ var _ = Describe("GitSync", func() {
 		Expect(r.healthFailCounts).To(BeEmpty())
 	})
 
+	It("writes the config hash label to every deployed service", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n  api:\n    image: busybox\n")
+		f.running(nil)
+		digest := f.projectDigest("app")
+		pullNothing()
+		f.docker.EXPECT().Build(ctx, named("app")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("app")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			for _, service := range project.Services {
+				Expect(service.Labels).To(HaveKeyWithValue(LabelManaged, ValueTrue))
+				Expect(service.Labels).To(HaveKeyWithValue(LabelConfigHash, digest))
+			}
+			return nil
+		})
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+	})
+
 	Context("with running healthy stacks", func() {
 		BeforeEach(func() {
 			f.stack("app", webService)
 			f.write("stacks/built/Dockerfile", "FROM scratch\n")
 			f.stack("built", "services:\n  web:\n    build: .\n")
-			f.running(map[string][]api.ContainerSummary{"app": healthy(), "built": healthy()})
+			f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app"), "built": f.upToDate("built")})
 		})
 
 		It("leaves unchanged stacks alone", func() {
+			logs := captureLogs()
 			pullNothing()
 			Expect(r.GitSync(ctx, false)).To(Succeed())
+			Expect(logs.String()).To(ContainSubstring("up to date"))
 		})
 
 		It("ignores unrelated changes", func() {
@@ -158,10 +178,78 @@ var _ = Describe("GitSync", func() {
 		Expect(r.GitSync(ctx, false)).To(Succeed())
 	})
 
+	Context("with configuration drift", func() {
+		It("redeploys a drifted stack with reason=drifted", func() {
+			logs := captureLogs()
+			f.stack("app", webService)
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
+			pullNothing()
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+			Expect(logs.String()).To(ContainSubstring("drift"))
+			Expect(logs.String()).To(ContainSubstring("reason=drifted"))
+		})
+
+		It("redeploys a drifted stack whose container is missing the config hash label", func() {
+			f.stack("app", webService)
+			f.running(map[string][]api.ContainerSummary{"app": healthy()})
+			pullNothing()
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("detects drift on any container, not just the first", func() {
+			f.stack("app", webService)
+			digest := f.projectDigest("app")
+			f.running(map[string][]api.ContainerSummary{"app": {
+				managedContainer("web", digest),
+				managedContainer("web", "stale"),
+			}})
+			pullNothing()
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("redeploys a stack when a desired service has no container", func() {
+			f.stack("app", "services:\n  web:\n    image: nginx\n  api:\n    image: busybox\n")
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", f.projectDigest("app"))}})
+			pullNothing()
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("rebuilds a drifted stack that builds images", func() {
+			f.write("stacks/built/Dockerfile", "FROM scratch\n")
+			f.stack("built", "services:\n  web:\n    build: .\n")
+			f.running(map[string][]api.ContainerSummary{"built": {managedContainer("web", "stale")}})
+			pullNothing()
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("built")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("skips suspended drifted stacks", func() {
+			f.stack("app", suspendedService)
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("keeps reason=changed when a Git change selects a drifted stack", func() {
+			logs := captureLogs()
+			f.stack("app", webService)
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
+			f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+			Expect(logs.String()).To(ContainSubstring("reason=changed"))
+		})
+	})
+
 	It("redeploys stacks whose encrypted secrets changed", func() {
 		r = f.reconciler(f.withEncryptedSecrets)
 		f.stack("app", webService)
-		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/secrets.age", gitrepo.ChangeActionCreate), nil)
 		f.encrypted.EXPECT().Decrypt(gomock.Any()).Return(nil, nil, nil).Times(2)
 		f.encrypted.EXPECT().IsSecretFile(gomock.Any()).DoAndReturn(func(path string) bool { return path != "" }).AnyTimes()

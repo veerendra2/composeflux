@@ -176,14 +176,27 @@ func (r *Reconciler) selectStacks(
 			dependencies.isEncryptedSecret = r.encClient.IsSecretFile
 		}
 
+		digest, err := configDigest(loaded.project)
+		if err != nil {
+			loadFailures++
+			slog.Warn("Failed to compute stack config digest, skipping", "stack_name", loaded.project.Name, "error", err)
+			continue
+		}
+
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
+		drifted := exists && stackInfo.Healthy && stackDrifted(stackInfo, loaded.project, digest)
+		if drifted {
+			slog.Debug("Stack configuration drift detected", "stack_name", loaded.project.Name)
+		}
 		retryBuild, retry := state.retryStacks[loaded.project.Name]
 		impact := decideChangeImpact(stackState{
-			exists:     exists,
-			healthy:    stackInfo.Healthy,
-			retry:      retry,
-			retryBuild: retryBuild,
-			force:      state.force,
+			exists:       exists,
+			healthy:      stackInfo.Healthy,
+			retry:        retry,
+			retryBuild:   retryBuild,
+			force:        state.force,
+			drifted:      drifted,
+			buildsImages: projectBuildsImages(loaded.project),
 		}, state.changedPaths, dependencies)
 		switch impact.reason {
 		case reasonRetry:
@@ -206,6 +219,8 @@ func (r *Reconciler) selectStacks(
 		}
 		if impact.deploy {
 			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: impact.reason}
+		} else if exists && stackInfo.Healthy {
+			slog.Debug("Stack configuration up to date, skipping", "stack_name", loaded.project.Name)
 		}
 	}
 	return selected, loadFailures, nil
