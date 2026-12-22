@@ -46,6 +46,19 @@ var _ = Describe("configDigest", func() {
 		Expect(digest(load("VERSION=1"))).NotTo(Equal(digest(load("VERSION=2"))))
 	})
 
+	It("changes when a valueless build argument resolves from shared secrets", func() {
+		f.stack("app", "services:\n  web:\n    build:\n      context: .\n      args: [TOKEN]\n")
+		r := f.reconciler()
+		cfg, err := buildComposeConfig(filepath.Join(f.stackRoot, "app"), nil)
+		Expect(err).NotTo(HaveOccurred())
+		loadWith := func(value string) *types.Project {
+			loaded, err := r.loadProjectWithSecrets(context.Background(), f.repo, cfg, map[string]*string{"TOKEN": new(value)})
+			Expect(err).NotTo(HaveOccurred())
+			return loaded.project
+		}
+		Expect(digest(loadWith("one"))).NotTo(Equal(digest(loadWith("two"))))
+	})
+
 	It("changes when shared secrets change rendered configuration", func() {
 		f.stack("app", "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\n")
 		r := f.reconciler()
@@ -121,22 +134,28 @@ var _ = Describe("configDigest", func() {
 		Expect(digest(load())).To(Equal(first))
 	})
 
-	It("returns an error when a referenced file-backed secret cannot be read", func() {
+	It("falls back to the path when a referenced file-backed secret cannot be read", func() {
 		f.write("stacks/app/token.txt", "one")
 		f.stack("app", "services:\n  web:\n    image: nginx\n    secrets: [token]\nsecrets:\n  token:\n    file: token.txt\n")
 		project := load()
 		Expect(os.Remove(filepath.Join(f.stackRoot, "app", "token.txt"))).To(Succeed())
-		_, err := configDigest(project)
-		Expect(err).To(MatchError(ContainSubstring("failed to read referenced secret file")))
+		first := digest(project)
+		secret := project.Secrets["token"]
+		secret.File = "other.txt"
+		project.Secrets["token"] = secret
+		Expect(digest(project)).NotTo(Equal(first))
 	})
 
-	It("returns an error when a referenced file-backed config cannot be read", func() {
+	It("falls back to the path when a referenced file-backed config cannot be read", func() {
 		f.write("stacks/app/settings.txt", "one")
 		f.stack("app", "services:\n  web:\n    image: nginx\n    configs: [settings]\nconfigs:\n  settings:\n    file: settings.txt\n")
 		project := load()
 		Expect(os.Remove(filepath.Join(f.stackRoot, "app", "settings.txt"))).To(Succeed())
-		_, err := configDigest(project)
-		Expect(err).To(MatchError(ContainSubstring("failed to read referenced config file")))
+		first := digest(project)
+		config := project.Configs["settings"]
+		config.File = "other.txt"
+		project.Configs["settings"] = config
+		Expect(digest(project)).NotTo(Equal(first))
 	})
 
 	It("ignores unreferenced top-level resources", func() {
@@ -157,5 +176,40 @@ var _ = Describe("configDigest", func() {
 		}
 		project.Services["web"] = service
 		Expect(digest(project)).To(Equal(before))
+	})
+})
+
+var _ = Describe("built digest cache", func() {
+	var f *fixture
+
+	BeforeEach(func() {
+		f = newFixture()
+		f.stack("built", "services:\n  web:\n    build: .\n")
+	})
+
+	It("refreshes the cache from observed containers", func() {
+		r := f.reconciler()
+		project := f.loadStack("built")
+		r.recordBuiltDigest("built", "cached")
+		info := StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "observed"}}}
+		r.seedBuiltDigest(info, project, nil)
+		Expect(r.builtDigest("built")).To(Equal("observed"))
+	})
+
+	It("preserves a pending retry's built digest", func() {
+		r := f.reconciler()
+		project := f.loadStack("built")
+		r.recordBuiltDigest("built", "cached")
+		info := StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "observed"}}}
+		r.seedBuiltDigest(info, project, map[string]retryStack{"built": {builtDigest: "pending"}})
+		Expect(r.builtDigest("built")).To(Equal("cached"))
+	})
+
+	It("clears the cache when observed containers have no consistent digest", func() {
+		r := f.reconciler()
+		project := f.loadStack("built")
+		r.recordBuiltDigest("built", "cached")
+		r.seedBuiltDigest(StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: ""}}}, project, nil)
+		Expect(r.builtDigest("built")).To(BeEmpty())
 	})
 })

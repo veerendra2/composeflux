@@ -27,9 +27,19 @@ func (r *Reconciler) Deploy(ctx context.Context, project *types.Project) error {
 		return fmt.Errorf("failed to compute stack config digest: %w", err)
 	}
 	if projectBuildsImages(project) {
-		digest = r.builtDigest(project.Name)
+		digest = deployedConfigDigest(digest, r.builtDigest(project.Name))
 	}
 	return r.deploy(ctx, project, digest)
+}
+
+// deployedConfigDigest returns the config hash label for a deployment that
+// skipped Build: the last built digest only when it matches the desired digest,
+// otherwise an empty digest so later Git Sync detects Drift.
+func deployedConfigDigest(desired, built string) string {
+	if built == desired {
+		return built
+	}
+	return ""
 }
 
 // deploy injects labels using a precomputed config digest and deploys the project.

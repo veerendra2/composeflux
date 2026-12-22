@@ -148,6 +148,14 @@ func (r *Reconciler) hasPendingGitSync() bool {
 	return r.pendingGitSync != nil
 }
 
+// pendingRetryStacks returns retries remembered from the previous failed Git Sync.
+func (r *Reconciler) pendingRetryStacks() map[string]retryStack {
+	if r.pendingGitSync == nil {
+		return nil
+	}
+	return r.pendingGitSync.retryStacks
+}
+
 // selectStacks loads each source stack and selects those requiring deployment or rebuilding.
 func (r *Reconciler) selectStacks(
 	ctx context.Context,
@@ -194,7 +202,7 @@ func (r *Reconciler) selectStacks(
 
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
 		buildsImages := projectBuildsImages(loaded.project)
-		r.seedBuiltDigest(stackInfo, loaded.project)
+		r.seedBuiltDigest(stackInfo, loaded.project, state.retryStacks)
 		drifted := exists && stackInfo.Healthy && state.secretsComplete && stackDrifted(stackInfo, loaded.project, digest)
 		if drifted {
 			slog.Debug("Stack configuration drift detected", "stack_name", loaded.project.Name)
@@ -256,6 +264,9 @@ func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedS
 		start := time.Now()
 		buildsImages := projectBuildsImages(stack.project)
 		builtDigest := stack.builtDigest
+		if builtDigest == "" {
+			builtDigest = r.builtDigest(name)
+		}
 		if stack.build {
 			if err := r.dClient.Build(ctx, stack.project); err != nil {
 				slog.Warn("Failed to build stack image, skipping deploy", "stack_name", name, "error", err)
@@ -270,11 +281,7 @@ func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedS
 		}
 		deployDigest := stack.digest
 		if buildsImages && !stack.build {
-			if builtDigest != "" {
-				deployDigest = builtDigest
-			} else {
-				deployDigest = r.builtDigest(name)
-			}
+			deployDigest = deployedConfigDigest(stack.digest, builtDigest)
 		}
 		if err := r.deploy(ctx, stack.project, deployDigest); err != nil {
 			slog.Warn("Failed to deploy stack", "stack_name", name, "error", err)

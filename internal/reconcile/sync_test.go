@@ -316,7 +316,7 @@ var _ = Describe("GitSync", func() {
 			f.git.EXPECT().Pull(ctx).Return(change("stacks/stack.yml", gitrepo.ChangeActionUpdate), nil)
 			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
 			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
-				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, ""))
 				return nil
 			})
 			Expect(r.GitSync(ctx, false)).To(Succeed())
@@ -331,8 +331,9 @@ var _ = Describe("GitSync", func() {
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
 
-		It("does not stamp an unbuilt digest when retrying a failed non-build deploy", func() {
+		It("rebuilds on retry when a failed non-build deploy had a cached built digest", func() {
 			oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+			newDigest := f.projectDigestWithEnv("built", "TOKEN=two")
 			f.running(map[string][]api.ContainerSummary{"built": {managedContainer("web", oldDigest)}})
 
 			pullNothing()
@@ -343,15 +344,16 @@ var _ = Describe("GitSync", func() {
 			f.git.EXPECT().Pull(ctx).Return(change("stacks/stack.yml", gitrepo.ChangeActionUpdate), nil)
 			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
 			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
-				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, ""))
 				return errors.New("port in use")
 			})
 			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
 
 			pullNothing()
 			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
 			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
-				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, newDigest))
 				return nil
 			})
 			Expect(r.GitSync(ctx, false)).To(Succeed())

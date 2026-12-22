@@ -68,18 +68,12 @@ func configDigest(project *types.Project) (string, error) {
 		}
 	}
 
-	secrets, err := referencedFileObjects(project.WorkingDir, project.Secrets, references.secrets, func(value types.SecretConfig) types.FileObjectConfig {
+	secrets := referencedFileObjects(project.WorkingDir, project.Secrets, references.secrets, func(value types.SecretConfig) types.FileObjectConfig {
 		return types.FileObjectConfig(value)
-	}, "secret")
-	if err != nil {
-		return "", err
-	}
-	configs, err := referencedFileObjects(project.WorkingDir, project.Configs, references.configs, func(value types.ConfigObjConfig) types.FileObjectConfig {
+	})
+	configs := referencedFileObjects(project.WorkingDir, project.Configs, references.configs, func(value types.ConfigObjConfig) types.FileObjectConfig {
 		return types.FileObjectConfig(value)
-	}, "config")
-	if err != nil {
-		return "", err
-	}
+	})
 	payload := digestProject{
 		Services: services,
 		Networks: referencedResources(project.Networks, references.networks, func(value types.NetworkConfig) types.NetworkConfig { return value }),
@@ -126,13 +120,13 @@ func referencedResources[T any, R any](resources map[string]T, referenced map[st
 }
 
 // referencedFileObjects includes the resolved content of referenced file-backed secrets or configs.
+// When a referenced file cannot be read locally, its path remains in the digest as its identity.
 func referencedFileObjects[T any](
 	workingDir string,
 	resources map[string]T,
 	referenced map[string]struct{},
 	convert func(T) types.FileObjectConfig,
-	kind string,
-) (map[string]types.FileObjectConfig, error) {
+) map[string]types.FileObjectConfig {
 	selected := referencedResources(resources, referenced, convert)
 	for name, value := range selected {
 		if value.File == "" || value.Content != "" {
@@ -144,21 +138,24 @@ func referencedFileObjects[T any](
 		}
 		content, err := os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to read referenced %s file %s: %w", kind, path, err)
+			continue
 		}
 		value.Content = string(content)
 		selected[name] = value
 	}
-	return selected, nil
+	return selected
 }
 
-// seedBuiltDigest records the observed container digest when no built digest is known yet.
-func (r *Reconciler) seedBuiltDigest(info StackInfo, project *types.Project) {
-	if !projectBuildsImages(project) || r.builtDigest(project.Name) != "" {
+// seedBuiltDigest refreshes the built digest from observed managed containers,
+// unless a pending retry already remembers a locally built digest.
+func (r *Reconciler) seedBuiltDigest(info StackInfo, project *types.Project, retryStacks map[string]retryStack) {
+	if !projectBuildsImages(project) || retryStacks[project.Name].builtDigest != "" {
 		return
 	}
 	if observed := observedConfigDigest(info, project); observed != "" {
 		r.recordBuiltDigest(project.Name, observed)
+	} else {
+		delete(r.builtDigests, project.Name)
 	}
 }
 

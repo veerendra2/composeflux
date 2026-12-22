@@ -92,7 +92,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 				continue
 			}
 
-			r.seedBuiltDigest(stackStatuses[stackName], loaded.project)
+			r.seedBuiltDigest(stackStatuses[stackName], loaded.project, r.pendingRetryStacks())
 
 			start := time.Now()
 			if err := r.Deploy(ctx, loaded.project); err != nil {
