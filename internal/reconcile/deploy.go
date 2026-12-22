@@ -3,7 +3,6 @@ package reconcile
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -107,8 +106,7 @@ func configDigest(project *types.Project) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal project: %w", err)
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return fmt.Sprintf("%x", sha256.Sum256(data)), nil
 }
 
 func (r configReferences) addContainer(container types.ContainerSpec) {
@@ -132,17 +130,11 @@ func (r configReferences) addContainer(container types.ContainerSpec) {
 }
 
 func referencedResources[T any, R any](resources map[string]T, referenced map[string]struct{}, convert func(T) R) map[string]R {
-	if len(referenced) == 0 {
-		return nil
-	}
 	selected := make(map[string]R, len(referenced))
 	for name := range referenced {
 		if resource, ok := resources[name]; ok {
 			selected[name] = convert(resource)
 		}
-	}
-	if len(selected) == 0 {
-		return nil
 	}
 	return selected
 }
