@@ -38,6 +38,9 @@ Use a comma-separated list to read secrets from several folders, for example `/g
 
 - If a path cannot be read, ComposeFlux logs a warning and continues with the other paths.
 - If every path fails, the fetch fails.
+- If only some paths can be read, ComposeFlux uses the successful paths but treats the snapshot as incomplete: Drift-only
+  redeployments are skipped for that pass, while stacks selected for another reason still deploy with the values that
+  were read.
 - If the same key exists in several paths, the last path's value takes precedence.
 
 A common layout is shared secrets in `/generic` and environment overrides in `/apps/prod`.

@@ -18,8 +18,11 @@ ComposeFlux:
 4. Removes stacks whose directories were deleted from Git.
 
 Each **Git Sync** pass selects stacks by **Change Impact**, including Drift: a healthy stack is redeployed when a
-container's `composeflux.config-hash` label is missing or differs from the desired configuration digest, or when a
-desired service has no container. Healthy stacks that match are skipped.
+managed container's `composeflux.config-hash` label is missing or differs from the desired configuration digest, or
+when a desired service with nonzero scale has no container. Services configured with `scale: 0` or
+`deploy.replicas: 0` are not expected to have containers. Unmanaged one-off and orphan containers are ignored, and a
+stack's management and health are determined from managed containers regardless of container listing order. Healthy
+stacks that match are skipped.
 
 ## Structure
 
@@ -72,8 +75,11 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files are selected as Git
     changes and deploy without a rebuild unless the file is inside a tracked build context. When no earlier reason
     selects a stack, Drift-triggered deploys (for example a rotated external secret or a missing or stale config-hash
-    label) rebuild the stack if it builds images. Run `composeflux sync --force` to redeploy and rebuild every
-    non-suspended stack regardless.
+    label) rebuild the stack if it builds images. A deployment that skips `Build` on a buildable stack writes the last
+    built digest (or an empty digest when the built identity is unknown, which counts as Drift on the next Git Sync)
+    rather than a newly desired digest, so a later Git Sync detects Drift and rebuilds when configuration changed; a
+    retry after a failed deploy rebuilds when the desired digest changed meanwhile. Run `composeflux sync --force` to
+    redeploy and rebuild every non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -105,7 +111,8 @@ envs:
 ### Health reconciliation
 
 Set `HEALTH_RECONCILE_INTERVAL` to enable periodic health checks; they are disabled by default. When enabled,
-ComposeFlux redeploys any managed stack that contains an unhealthy container. Git is not pulled for this recovery.
+ComposeFlux redeploys any managed stack that contains an unhealthy managed container; unmanaged containers are
+ignored. Git is not pulled for this recovery.
 
 A container is healthy when either of these is true:
 
@@ -114,7 +121,7 @@ A container is healthy when either of these is true:
   init container as an expected exit.
 
 Every other state is unhealthy, including `restarting`, `paused`, `dead`, and `exited` without the init label. A stack
-is unhealthy when any of its containers is unhealthy. After three consecutive failed deployments, ComposeFlux stops
+is unhealthy when any of its managed containers is unhealthy. After three consecutive failed deployments, ComposeFlux stops
 trying the stack until the next successful Git sync or image update.
 
 ### Automatic image updates
@@ -177,6 +184,11 @@ One external provider can be configured at a time. Values are fetched whenever C
 changing a secret in the provider, run `composeflux sync` to detect the changed rendered configuration and apply it;
 `composeflux sync --force` redeploys every non-suspended stack regardless of Drift.
 
+When Infisical reads only some of its configured paths (ADR 0006), ComposeFlux uses the values it received but treats
+the snapshot as incomplete. A Git Sync pass with an incomplete snapshot skips Drift-only deployments so healthy
+containers are not replaced with missing or fallback values; stacks selected for another reason still deploy with the
+best-effort values.
+
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 
 ComposeFlux does not inject every secret into every container. A value reaches a container only when the Compose service
@@ -205,8 +217,11 @@ services:
 ## Labels
 
 ComposeFlux adds `composeflux.managed`, `composeflux.version`, `composeflux.deployed-at`, and `composeflux.config-hash`
-labels to every service during deployment. The config-hash label holds the desired configuration digest used for Drift
-detection. The managed label can be used to list stacks:
+labels to every service during deployment. The config-hash label holds the configuration digest used for Drift
+detection: rendered services plus the top-level networks, volumes, secrets, configs, and models they reference,
+including resolved secret and config content. For a buildable stack, a deployment that skips `Build` writes the last
+built digest (or an empty digest when unknown) instead of recording a desired digest that was never built. The managed
+label can be used to list stacks:
 
 ```bash
 docker ps --filter "label=composeflux.managed=true"
