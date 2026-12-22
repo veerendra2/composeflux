@@ -1,9 +1,7 @@
 package reconcile
 
 import (
-	"bytes"
 	"context"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
@@ -138,15 +136,6 @@ func (f *fixture) upToDate(name string) []api.ContainerSummary {
 		containers = append(containers, managedContainer(service, digest))
 	}
 	return containers
-}
-
-// captureLogs redirects the default logger to a buffer for the current spec.
-func captureLogs() *bytes.Buffer {
-	var logs bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	DeferCleanup(func() { slog.SetDefault(previous) })
-	return &logs
 }
 
 func managed(state container.ContainerState, health container.HealthStatus) api.ContainerSummary {

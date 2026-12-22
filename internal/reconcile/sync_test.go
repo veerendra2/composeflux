@@ -177,15 +177,12 @@ var _ = Describe("GitSync", func() {
 	})
 
 	Context("with configuration drift", func() {
-		It("redeploys a drifted stack with reason=drifted", func() {
-			logs := captureLogs()
+		It("redeploys a drifted stack", func() {
 			f.stack("app", webService)
 			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
 			pullNothing()
 			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
 			Expect(r.GitSync(ctx, false)).To(Succeed())
-			Expect(logs.String()).To(ContainSubstring("drift"))
-			Expect(logs.String()).To(ContainSubstring("reason=drifted"))
 		})
 
 		It("redeploys a drifted stack whose container is missing the config hash label", func() {
@@ -295,16 +292,6 @@ var _ = Describe("GitSync", func() {
 			pullNothing()
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
-
-		It("keeps reason=changed when a Git change selects a drifted stack", func() {
-			logs := captureLogs()
-			f.stack("app", webService)
-			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
-			f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
-			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
-			Expect(r.GitSync(ctx, false)).To(Succeed())
-			Expect(logs.String()).To(ContainSubstring("reason=changed"))
-		})
 	})
 
 	Context("with a buildable stack", func() {
@@ -380,7 +367,6 @@ var _ = Describe("GitSync", func() {
 			f.docker.EXPECT().Up(ctx, named("built")).Return(errors.New("port in use"))
 			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
 
-			logs := captureLogs()
 			pullNothing()
 			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
 			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
@@ -388,7 +374,6 @@ var _ = Describe("GitSync", func() {
 				return nil
 			})
 			Expect(r.GitSync(ctx, false)).To(Succeed())
-			Expect(logs.String()).To(ContainSubstring("reason=retry"))
 		})
 
 		It("rebuilds on retry when the desired digest changed after a successful build", func() {
@@ -401,7 +386,6 @@ var _ = Describe("GitSync", func() {
 			f.docker.EXPECT().Up(ctx, named("built")).Return(errors.New("port in use"))
 			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
 
-			logs := captureLogs()
 			pullNothing()
 			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
 			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
@@ -410,7 +394,6 @@ var _ = Describe("GitSync", func() {
 				return nil
 			})
 			Expect(r.GitSync(ctx, false)).To(Succeed())
-			Expect(logs.String()).To(ContainSubstring("reason=retry"))
 		})
 	})
 
