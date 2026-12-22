@@ -4,7 +4,7 @@ ComposeFlux is a single-context repository. Read the root glossary and relevant 
 
 ## Before exploring
 
-- **`GLOSSARY.md`** at the repository root defines domain terms. Use its vocabulary in code, logs, docs, issues, and test names; avoid the listed `_Avoid_` words.
+- **`GLOSSARY.md`** at the repository root defines domain terms. Use its terms in docs, issues, and replies; log messages do not need exact capitalization. Do not use the listed `_Avoid_` words.
 - **`docs/adr/`** holds architectural decisions. Read the ADRs that touch the area you are about to change.
 
 ## Repository layout

@@ -67,12 +67,11 @@ var _ = Describe("stack discovery", func() {
 		})
 
 		It("reports health for managed stacks only", func() {
-			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "ok"}, {Name: "sick"}, {Name: "foreign"}, {Name: "empty"}, {Name: "broken"}}, nil)
+			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "ok"}, {Name: "sick"}, {Name: "foreign"}, {Name: "empty"}}, nil)
 			f.docker.EXPECT().Ps(ctx, "ok").Return(healthy(), nil)
 			f.docker.EXPECT().Ps(ctx, "sick").Return(append(healthy(), unhealthy()...), nil)
 			f.docker.EXPECT().Ps(ctx, "foreign").Return([]api.ContainerSummary{{State: StateRunning}}, nil)
 			f.docker.EXPECT().Ps(ctx, "empty").Return(nil, nil)
-			f.docker.EXPECT().Ps(ctx, "broken").Return(nil, errors.New("daemon error"))
 
 			states, err := f.reconciler().getStackStates(ctx)
 			Expect(err).NotTo(HaveOccurred())
@@ -83,6 +82,14 @@ var _ = Describe("stack discovery", func() {
 			f.docker.EXPECT().List(gomock.Any()).Return(nil, errors.New("daemon down"))
 			_, err := f.reconciler().getStackStates(ctx)
 			Expect(err).To(MatchError("daemon down"))
+		})
+
+		It("returns container listing errors", func() {
+			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "ok"}, {Name: "broken"}}, nil)
+			f.docker.EXPECT().Ps(ctx, "ok").Return(healthy(), nil)
+			f.docker.EXPECT().Ps(ctx, "broken").Return(nil, errors.New("daemon error"))
+			_, err := f.reconciler().getStackStates(ctx)
+			Expect(err).To(MatchError("failed to list containers for stack broken: daemon error"))
 		})
 	})
 })

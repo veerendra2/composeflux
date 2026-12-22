@@ -137,12 +137,21 @@ var _ = Describe("GitSync", func() {
 			Expect(r.hasPendingGitSync()).To(BeFalse())
 		})
 
-		It("keeps pending force across a Pull error", func() {
+		It("keeps pending changes and force across a Pull error", func() {
+			r = f.reconciler(f.withExternalSecrets)
+			f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
+			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized"))
+			Expect(r.GitSync(ctx, false)).To(MatchError(ContainSubstring("failed to fetch external secrets")))
+			Expect(r.hasPendingGitSync()).To(BeTrue())
+
 			f.git.EXPECT().Pull(ctx).Return(nil, errors.New("network down"))
 			Expect(r.GitSync(ctx, true)).To(MatchError("network down"))
 			Expect(r.hasPendingGitSync()).To(BeTrue())
+			Expect(r.pendingGitSync.changes).To(HaveKey("stacks/app/compose.yml"))
+			Expect(r.pendingGitSync.force).To(BeTrue())
 
 			pullNothing()
+			f.external.EXPECT().FetchAll().Return(nil, nil)
 			f.docker.EXPECT().Build(ctx, gomock.Any()).Return(nil).Times(2)
 			f.docker.EXPECT().Up(ctx, gomock.Any()).Return(nil).Times(2)
 			Expect(r.GitSync(ctx, false)).To(Succeed())
@@ -187,6 +196,42 @@ var _ = Describe("GitSync", func() {
 
 		pullNothing()
 		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+		Expect(r.hasPendingGitSync()).To(BeFalse())
+	})
+
+	It("keeps pending changes across a Pull error", func() {
+		f.stack("app", webService)
+		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
+		f.docker.EXPECT().List(ctx).Return(nil, errors.New("daemon down"))
+		Expect(r.GitSync(ctx, false)).To(MatchError("daemon down"))
+		Expect(r.hasPendingGitSync()).To(BeTrue())
+
+		f.git.EXPECT().Pull(ctx).Return(nil, errors.New("network down"))
+		Expect(r.GitSync(ctx, false)).To(MatchError("network down"))
+		Expect(r.hasPendingGitSync()).To(BeTrue())
+
+		pullNothing()
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+		Expect(r.hasPendingGitSync()).To(BeFalse())
+	})
+
+	It("keeps pending changes and force when Docker stack state listing fails", func() {
+		f.stack("app", webService)
+		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
+		f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "app"}}, nil)
+		f.docker.EXPECT().Ps(ctx, "app").Return(nil, errors.New("ps failed"))
+		Expect(r.GitSync(ctx, true)).To(MatchError("failed to list containers for stack app: ps failed"))
+		Expect(r.hasPendingGitSync()).To(BeTrue())
+		Expect(r.pendingGitSync.changes).To(HaveKey("stacks/app/compose.yml"))
+		Expect(r.pendingGitSync.force).To(BeTrue())
+
+		pullNothing()
+		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.docker.EXPECT().Build(ctx, named("app")).Return(nil)
 		f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
 		Expect(r.GitSync(ctx, false)).To(Succeed())
 		Expect(r.hasPendingGitSync()).To(BeFalse())

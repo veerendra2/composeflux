@@ -72,10 +72,10 @@ The following configuration deploys every stack under `stacks/` in the repositor
     ```
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
-between restarts. If the initial sync fails, ComposeFlux logs the error and enters its reconciliation loop. Git, Docker
-state, and secrets failures retry on the next `GIT_INTERVAL`; an unreadable or malformed `stack.yml` or invalid config
-path stops the pass and waits for a later Git commit. Invalid startup configuration and client initialization failures
-still stop startup.
+between restarts. If the initial sync fails, ComposeFlux logs the error and enters its reconciliation loop. Git Pull,
+Docker `List`/`Ps` stack-state, and shared secrets failures keep pending state and retry on the next `GIT_INTERVAL`; an
+unreadable or malformed `stack.yml` or invalid config path stops the pass and waits for a later Git commit. Invalid
+startup configuration and client initialization failures still stop startup.
 
 After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
 
@@ -275,7 +275,8 @@ volumes:
 ## Verify
 
 ```bash
-# Follow logs. The initial sync reports deployed stacks and any failures; transient failures retry on GIT_INTERVAL.
+# Follow logs. The initial sync reports deployed stacks and any failures;
+# transient Git, Docker List/Ps, and shared secrets failures retry on GIT_INTERVAL.
 docker compose logs -f
 
 # List managed containers.
