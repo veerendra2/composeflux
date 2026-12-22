@@ -98,18 +98,23 @@ var _ = Describe("Run", func() {
 		Expect(done).NotTo(Receive())
 	})
 
-	It("still runs health and prune passes after a failed initial sync", func() {
-		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+	It("still runs health reconciliation and pruning after a failed initial sync", func() {
 		r := f.reconciler(func(r *Reconciler) {
 			r.gitInterval = time.Hour
 			r.healthInterval = tick
 			r.pruneInterval = tick
 		})
+		healthChecked := make(chan struct{}, 1)
 		pruned := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, errors.New("network down"))
+		f.docker.EXPECT().List(gomock.Any()).DoAndReturn(func(context.Context) ([]api.Stack, error) {
+			signal(healthChecked)
+			return nil, nil
+		}).MinTimes(1)
 		f.docker.EXPECT().Prune(gomock.Any()).Do(func(context.Context) { signal(pruned) }).MinTimes(1)
 
 		done := start(r)
+		Eventually(healthChecked).Should(Receive())
 		Eventually(pruned).Should(Receive())
 		Expect(done).NotTo(Receive())
 	})

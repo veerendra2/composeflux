@@ -31,6 +31,14 @@ var _ = DescribeTable("Config.Validate",
 	Entry("negative health interval", func(c *Config) { c.HealthInterval = -time.Second }, "--health-interval must not be negative"),
 	Entry("negative prune interval", func(c *Config) { c.PruneInterval = -time.Second }, "--prune-interval must not be negative"),
 	Entry("invalid cron expression", func(c *Config) { c.ImageUpdateSchedule = "not a cron" }, "invalid --image-update-schedule"),
+	Entry("absolute stack path", func(c *Config) { c.StackPath = "/stacks" }, "--stack-path must be a relative path"),
+	Entry("stack path escaping the repository", func(c *Config) { c.StackPath = "../elsewhere" }, "--stack-path must not escape the repository root"),
+	Entry("nested stack path escaping the repository", func(c *Config) { c.StackPath = "stacks/../../elsewhere" }, "--stack-path must not escape the repository root"),
+	Entry("cleaned relative stack path", func(c *Config) { c.StackPath = "stacks/../other" }, ""),
+	Entry("absolute config file", func(c *Config) { c.ConfigFile = "/etc/stack.yml" }, "--config-file must be a relative path"),
+	Entry("config file escaping the stack path", func(c *Config) { c.ConfigFile = "../stack.yml" }, "--config-file must not escape the stack path"),
+	Entry("nested config file escaping the stack path", func(c *Config) { c.ConfigFile = "config/../../stack.yml" }, "--config-file must not escape the stack path"),
+	Entry("cleaned relative config file", func(c *Config) { c.ConfigFile = "config/../stack.yml" }, ""),
 )
 
 var _ = Describe("New", func() {

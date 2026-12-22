@@ -76,7 +76,9 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
 ## Stack configuration
 
 An optional `stack.yml` in `STACK_PATH` controls deployment order and defines environment variables shared by all
-stacks. The file name is configurable with `CONFIG_FILE` and is resolved relative to `STACK_PATH`.
+stacks. The file name is configurable with `CONFIG_FILE` and is resolved relative to `STACK_PATH`. Both `STACK_PATH`
+and `CONFIG_FILE` must be relative paths that stay inside the repository or stack path; absolute or `..`-escaping
+values fail startup validation, while symlinks are checked at runtime.
 
 ```yaml
 startup_order:
@@ -91,7 +93,8 @@ envs:
 - `startup_order` lists stacks that must deploy first. The remaining stacks deploy afterwards in no guaranteed order.
 - `envs` are available for Compose interpolation in every stack.
 - Names in `startup_order` must match directory names. Unknown names are reported in the log and skipped.
-- A missing `stack.yml` is allowed. A malformed or unreadable file stops the current reconciliation pass.
+- A missing `stack.yml` is allowed. A malformed or unreadable file, or an invalid `CONFIG_FILE` path, stops the
+  current reconciliation pass and is not retried on the next Git tick; it recovers when a later Git commit fixes it.
 
 ## Background Operations
 

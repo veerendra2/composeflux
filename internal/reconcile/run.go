@@ -11,7 +11,7 @@ import (
 
 // Run schedules Git, health, image-update, and prune reconciliation until cancellation.
 func (r *Reconciler) Run(ctx context.Context) error {
-	// Sync from Git during bootstrap; failures stay pending for the next Git interval.
+	// Sync from Git during bootstrap; failures are logged so the loop can continue.
 	if err := r.GitSync(ctx, false); err != nil {
 		slog.Error("Failed to run initial Git sync", "error", err)
 	}
@@ -82,11 +82,11 @@ func (r *Reconciler) Run(ctx context.Context) error {
 				ok, remoteSHA, localSHA, err := r.gClient.HasUpdates(checkCtx)
 				slog.Debug("Fetch git updates", "remote_sha", remoteSHA, "local_sha",
 					localSHA, "updates", ok)
+
 				if err != nil {
 					slog.Error("Failed to check git updates", "error", err)
 					return
 				}
-
 				if ok {
 					if err := r.GitSync(checkCtx, false); err != nil {
 						slog.Error("Failed to sync from git", "error", err)
