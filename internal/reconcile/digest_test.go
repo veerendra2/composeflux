@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -81,6 +82,61 @@ var _ = Describe("configDigest", func() {
 	It("changes when a build secret's resolved content changes", func() {
 		f.stack("app", "services:\n  web:\n    build:\n      context: .\n      secrets: [token]\nsecrets:\n  token:\n    environment: TOKEN\n")
 		Expect(digest(load("TOKEN=one"))).NotTo(Equal(digest(load("TOKEN=two"))))
+	})
+
+	It("changes when a referenced file-backed secret changes", func() {
+		f.write("stacks/app/token.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\n    secrets: [token]\nsecrets:\n  token:\n    file: token.txt\n")
+		first := digest(load())
+		f.write("stacks/app/token.txt", "two")
+		Expect(digest(load())).NotTo(Equal(first))
+	})
+
+	It("changes when a referenced file-backed config changes", func() {
+		f.write("stacks/app/settings.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\n    configs: [settings]\nconfigs:\n  settings:\n    file: settings.txt\n")
+		first := digest(load())
+		f.write("stacks/app/settings.txt", "two")
+		Expect(digest(load())).NotTo(Equal(first))
+	})
+
+	It("resolves relative file-backed secret paths against the project working directory", func() {
+		f.write("stacks/app/token.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\n    secrets: [token]\nsecrets:\n  token:\n    file: token.txt\n")
+		project := load()
+		secret := project.Secrets["token"]
+		secret.File = "token.txt"
+		project.Secrets["token"] = secret
+		project.WorkingDir = filepath.Join(f.stackRoot, "app")
+		first := digest(project)
+		f.write("stacks/app/token.txt", "two")
+		Expect(digest(project)).NotTo(Equal(first))
+	})
+
+	It("ignores unreferenced file-backed resources", func() {
+		f.write("stacks/app/unused.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\nsecrets:\n  unused:\n    file: unused.txt\n")
+		first := digest(load())
+		f.write("stacks/app/unused.txt", "two")
+		Expect(digest(load())).To(Equal(first))
+	})
+
+	It("returns an error when a referenced file-backed secret cannot be read", func() {
+		f.write("stacks/app/token.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\n    secrets: [token]\nsecrets:\n  token:\n    file: token.txt\n")
+		project := load()
+		Expect(os.Remove(filepath.Join(f.stackRoot, "app", "token.txt"))).To(Succeed())
+		_, err := configDigest(project)
+		Expect(err).To(MatchError(ContainSubstring("failed to read referenced secret file")))
+	})
+
+	It("returns an error when a referenced file-backed config cannot be read", func() {
+		f.write("stacks/app/settings.txt", "one")
+		f.stack("app", "services:\n  web:\n    image: nginx\n    configs: [settings]\nconfigs:\n  settings:\n    file: settings.txt\n")
+		project := load()
+		Expect(os.Remove(filepath.Join(f.stackRoot, "app", "settings.txt"))).To(Succeed())
+		_, err := configDigest(project)
+		Expect(err).To(MatchError(ContainSubstring("failed to read referenced config file")))
 	})
 
 	It("ignores unreferenced top-level resources", func() {

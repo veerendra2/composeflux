@@ -85,9 +85,11 @@ var _ = Describe("ReconcileHealth", func() {
 		f.write("stacks/built/Dockerfile", "FROM scratch\n")
 		f.stack("built", "services:\n  web:\n    build: .\n    environment:\n      TOKEN: ${TOKEN}\n")
 		oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+		newDigest := f.projectDigestWithEnv("built", "TOKEN=two")
 		unhealthyContainer := managedContainer("web", oldDigest)
 		unhealthyContainer.Health = Unhealthy
-		f.running(map[string][]api.ContainerSummary{"built": {unhealthyContainer}})
+		running := map[string][]api.ContainerSummary{"built": {unhealthyContainer}}
+		f.running(running)
 		r = f.reconciler(f.withExternalSecrets)
 		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
 		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
@@ -96,5 +98,15 @@ var _ = Describe("ReconcileHealth", func() {
 		})
 
 		Expect(r.ReconcileHealth(ctx)).To(Succeed())
+
+		running["built"] = []api.ContainerSummary{managedContainer("web", oldDigest)}
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+		f.git.EXPECT().Pull(ctx).Return(nil, nil)
+		f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, newDigest))
+			return nil
+		})
+		Expect(r.GitSync(ctx, false)).To(Succeed())
 	})
 })

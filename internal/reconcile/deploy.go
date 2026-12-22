@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -81,12 +83,24 @@ func configDigest(project *types.Project) (string, error) {
 		}
 	}
 
+	secrets, err := referencedFileObjects(project.WorkingDir, project.Secrets, references.secrets, func(value types.SecretConfig) types.FileObjectConfig {
+		return types.FileObjectConfig(value)
+	}, "secret")
+	if err != nil {
+		return "", err
+	}
+	configs, err := referencedFileObjects(project.WorkingDir, project.Configs, references.configs, func(value types.ConfigObjConfig) types.FileObjectConfig {
+		return types.FileObjectConfig(value)
+	}, "config")
+	if err != nil {
+		return "", err
+	}
 	payload := digestProject{
 		Services: services,
 		Networks: referencedResources(project.Networks, references.networks, func(value types.NetworkConfig) types.NetworkConfig { return value }),
 		Volumes:  referencedResources(project.Volumes, references.volumes, func(value types.VolumeConfig) types.VolumeConfig { return value }),
-		Secrets:  referencedResources(project.Secrets, references.secrets, func(value types.SecretConfig) types.FileObjectConfig { return types.FileObjectConfig(value) }),
-		Configs:  referencedResources(project.Configs, references.configs, func(value types.ConfigObjConfig) types.FileObjectConfig { return types.FileObjectConfig(value) }),
+		Secrets:  secrets,
+		Configs:  configs,
 		Models:   referencedResources(project.Models, references.models, func(value types.ModelConfig) types.ModelConfig { return value }),
 	}
 	data, err := json.Marshal(payload)
@@ -133,6 +147,33 @@ func referencedResources[T any, R any](resources map[string]T, referenced map[st
 	return selected
 }
 
+// referencedFileObjects includes the resolved content of referenced file-backed secrets or configs.
+func referencedFileObjects[T any](
+	workingDir string,
+	resources map[string]T,
+	referenced map[string]struct{},
+	convert func(T) types.FileObjectConfig,
+	kind string,
+) (map[string]types.FileObjectConfig, error) {
+	selected := referencedResources(resources, referenced, convert)
+	for name, value := range selected {
+		if value.File == "" || value.Content != "" {
+			continue
+		}
+		path := value.File
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(workingDir, path)
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read referenced %s file %s: %w", kind, path, err)
+		}
+		value.Content = string(content)
+		selected[name] = value
+	}
+	return selected, nil
+}
+
 // Deploy deploys the docker compose project with custom labels and environmental variables.
 func (r *Reconciler) Deploy(ctx context.Context, project *types.Project) error {
 	digest, err := configDigest(project)
@@ -143,6 +184,16 @@ func (r *Reconciler) Deploy(ctx context.Context, project *types.Project) error {
 		digest = r.builtDigest(project.Name)
 	}
 	return r.deploy(ctx, project, digest)
+}
+
+// seedBuiltDigest records the observed container digest when no built digest is known yet.
+func (r *Reconciler) seedBuiltDigest(info StackInfo, project *types.Project) {
+	if !projectBuildsImages(project) || r.builtDigest(project.Name) != "" {
+		return
+	}
+	if observed := observedConfigDigest(info, project); observed != "" {
+		r.recordBuiltDigest(project.Name, observed)
+	}
 }
 
 // recordBuiltDigest remembers the configuration digest built for a stack.

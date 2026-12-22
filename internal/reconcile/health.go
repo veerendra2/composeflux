@@ -92,11 +92,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 				continue
 			}
 
-			if projectBuildsImages(loaded.project) && r.builtDigest(loaded.project.Name) == "" {
-				if observed := observedConfigDigest(stackStatuses[stackName], loaded.project); observed != "" {
-					r.recordBuiltDigest(loaded.project.Name, observed)
-				}
-			}
+			r.seedBuiltDigest(stackStatuses[stackName], loaded.project)
 
 			start := time.Now()
 			if err := r.Deploy(ctx, loaded.project); err != nil {

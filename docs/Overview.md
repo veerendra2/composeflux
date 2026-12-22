@@ -78,8 +78,9 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     label) rebuild the stack if it builds images. A deployment that skips `Build` on a buildable stack writes the last
     built digest (or an empty digest when the built identity is unknown, which counts as Drift on the next Git Sync)
     rather than a newly desired digest, so a later Git Sync detects Drift and rebuilds when configuration changed; a
-    retry after a failed deploy rebuilds when the desired digest changed meanwhile. Run `composeflux sync --force` to
-    redeploy and rebuild every non-suspended stack regardless.
+    retry of a deploy that followed a successful `Build` rebuilds when the desired digest changed meanwhile, while a
+    retry of a deploy that skipped `Build` does not. Run `composeflux sync --force` to redeploy and rebuild every
+    non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -219,9 +220,9 @@ services:
 ComposeFlux adds `composeflux.managed`, `composeflux.version`, `composeflux.deployed-at`, and `composeflux.config-hash`
 labels to every service during deployment. The config-hash label holds the configuration digest used for Drift
 detection: rendered services plus the top-level networks, volumes, secrets, configs, and models they reference,
-including resolved secret and config content. For a buildable stack, a deployment that skips `Build` writes the last
-built digest (or an empty digest when unknown) instead of recording a desired digest that was never built. The managed
-label can be used to list stacks:
+including resolved secret and config content and contents read from referenced `file:` paths. For a buildable stack, a
+deployment that skips `Build` writes the last built digest (or an empty digest when unknown) instead of recording a
+desired digest that was never built. The managed label can be used to list stacks:
 
 ```bash
 docker ps --filter "label=composeflux.managed=true"

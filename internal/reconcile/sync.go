@@ -194,11 +194,7 @@ func (r *Reconciler) selectStacks(
 
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
 		buildsImages := projectBuildsImages(loaded.project)
-		if buildsImages && exists && r.builtDigest(loaded.project.Name) == "" {
-			if observed := observedConfigDigest(stackInfo, loaded.project); observed != "" {
-				r.recordBuiltDigest(loaded.project.Name, observed)
-			}
-		}
+		r.seedBuiltDigest(stackInfo, loaded.project)
 		drifted := exists && stackInfo.Healthy && state.secretsComplete && stackDrifted(stackInfo, loaded.project, digest)
 		if drifted {
 			slog.Debug("Stack configuration drift detected", "stack_name", loaded.project.Name)

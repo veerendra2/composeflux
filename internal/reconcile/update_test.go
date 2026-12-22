@@ -63,6 +63,7 @@ var _ = Describe("UpdateImages", func() {
 		f.write("stacks/built/Dockerfile", "FROM scratch\n")
 		f.stack("built", "services:\n  web:\n    build: .\n    environment:\n      TOKEN: ${TOKEN}\n")
 		oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+		newDigest := f.projectDigestWithEnv("built", "TOKEN=two")
 		f.running(map[string][]api.ContainerSummary{"built": {managedContainer("web", oldDigest)}})
 		r = f.reconciler(f.withExternalSecrets)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
@@ -78,5 +79,14 @@ var _ = Describe("UpdateImages", func() {
 		})
 
 		Expect(r.UpdateImages(ctx)).To(Succeed())
+
+		f.git.EXPECT().Pull(ctx).Return(nil, nil)
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+		f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, newDigest))
+			return nil
+		})
+		Expect(r.GitSync(ctx, false)).To(Succeed())
 	})
 })
