@@ -76,11 +76,12 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     changes and deploy without a rebuild unless the file is inside a tracked build context. When no earlier reason
     selects a stack, Drift-triggered deploys (for example a rotated external secret or a missing or stale config-hash
     label) rebuild the stack if it builds images. A deployment that skips `Build` on a buildable stack writes the last
-    built digest (or an empty digest when the built identity is unknown, which counts as Drift on the next Git Sync)
-    rather than a newly desired digest, so a later Git Sync detects Drift and rebuilds when configuration changed; a
-    retry of a deploy that followed a successful `Build` rebuilds when the desired digest changed meanwhile, while a
-    retry of a deploy that skipped `Build` does not. Run `composeflux sync --force` to redeploy and rebuild every
-    non-suspended stack regardless.
+    built digest, or an empty digest when the built identity is unknown, rather than a newly desired digest. If the
+    written digest differs from the desired one, a later Git Sync detects Drift and rebuilds; an empty digest counts as
+    Drift and triggers a rebuild even when configuration is unchanged. A pending retry remembers a digest built before
+    a failed deploy and rebuilds when the desired digest changes; a retry that skipped `Build` keeps any previously
+    remembered built digest, but when no built digest is known it does not rebuild on a desired-digest change. Run
+    `composeflux sync --force` to redeploy and rebuild every non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
