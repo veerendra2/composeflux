@@ -87,10 +87,8 @@ var _ = Describe("GitSync", func() {
 		})
 
 		It("leaves unchanged stacks alone", func() {
-			logs := captureLogs()
 			pullNothing()
 			Expect(r.GitSync(ctx, false)).To(Succeed())
-			Expect(logs.String()).To(ContainSubstring("up to date"))
 		})
 
 		It("ignores unrelated changes", func() {

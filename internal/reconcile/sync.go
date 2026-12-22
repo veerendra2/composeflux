@@ -242,8 +242,6 @@ func (r *Reconciler) selectStacks(
 				reason:      impact.reason,
 				builtDigest: retryState.builtDigest,
 			}
-		} else if exists && stackInfo.Healthy && state.secretsComplete {
-			slog.Debug("Stack configuration up to date, skipping", "stack_name", loaded.project.Name)
 		}
 	}
 	return selected, loadFailures, nil
