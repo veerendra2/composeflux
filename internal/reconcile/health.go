@@ -39,7 +39,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 			return err
 		}
 
-		sharedSecrets, _, err := r.loadSharedSecrets(stackRoot)
+		sharedSecrets, _, _, err := r.loadSharedSecrets(stackRoot)
 		if err != nil {
 			return err
 		}
@@ -90,6 +90,12 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 			if hasProjectLabel(loaded.project, LabelSuspend) {
 				slog.Debug("Skipping suspended stack", "stack_name", loaded.project.Name)
 				continue
+			}
+
+			if projectBuildsImages(loaded.project) && r.builtDigest(loaded.project.Name) == "" {
+				if observed := observedConfigDigest(stackStatuses[stackName], loaded.project); observed != "" {
+					r.recordBuiltDigest(loaded.project.Name, observed)
+				}
 			}
 
 			start := time.Now()

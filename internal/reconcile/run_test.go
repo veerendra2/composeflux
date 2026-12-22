@@ -153,9 +153,9 @@ var _ = Describe("Run", func() {
 		checked := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
 		gomock.InOrder(
-			f.external.EXPECT().FetchAll().Return(nil, nil),
-			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized")),
-			f.external.EXPECT().FetchAll().Return(nil, nil).AnyTimes(),
+			f.external.EXPECT().FetchAll().Return(nil, true, nil),
+			f.external.EXPECT().FetchAll().Return(nil, false, errors.New("unauthorized")),
+			f.external.EXPECT().FetchAll().Return(nil, true, nil).AnyTimes(),
 		)
 		f.docker.EXPECT().HasImageUpdates(gomock.Any(), named("app")).DoAndReturn(
 			func(context.Context, *types.Project) (bool, error) {

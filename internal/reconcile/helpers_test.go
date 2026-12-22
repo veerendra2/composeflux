@@ -117,6 +117,17 @@ func (f *fixture) projectDigest(name string) string {
 	return digest
 }
 
+// projectDigestWithEnv returns the desired configuration digest for a fixture stack with environment values.
+func (f *fixture) projectDigestWithEnv(name string, env ...string) string {
+	cfg, err := buildComposeConfig(filepath.Join(f.stackRoot, name), env)
+	Expect(err).NotTo(HaveOccurred())
+	project, err := loadProject(context.Background(), cfg)
+	Expect(err).NotTo(HaveOccurred())
+	digest, err := configDigest(project)
+	Expect(err).NotTo(HaveOccurred())
+	return digest
+}
+
 // upToDate returns healthy managed containers matching every service of a fixture stack.
 func (f *fixture) upToDate(name string) []api.ContainerSummary {
 	project := f.loadStack(name)

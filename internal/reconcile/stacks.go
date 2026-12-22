@@ -79,18 +79,16 @@ func (r *Reconciler) getStackStates(ctx context.Context) (StackStateMap, error) 
 			slog.Warn("Failed to list containers for stack", "stack_name", stack.Name, "error", err)
 			continue
 		}
-		if !isManagedStack(containers) {
+		managed := managedContainers(containers)
+		if len(managed) == 0 {
 			continue
 		}
 
 		info := StackInfo{Healthy: true}
-		for _, container := range containers {
+		for _, container := range managed {
 			if !isContainerHealthy(container) {
 				slog.Debug("Container is not healthy", "stack_name", stack.Name, "container", container.Name, "exit_code", container.ExitCode, "status", container.State, "container_health", container.Health)
 				info.Healthy = false
-			}
-			if container.Labels[LabelManaged] != ValueTrue {
-				continue
 			}
 			info.Containers = append(info.Containers, ContainerInfo{
 				Service:    container.Service,
@@ -116,12 +114,35 @@ func stackDrifted(info StackInfo, project *types.Project, desiredDigest string) 
 			return true
 		}
 	}
-	for service := range project.Services {
-		if _, ok := runningServices[service]; !ok {
+	for name, service := range project.Services {
+		if service.GetScale() == 0 {
+			continue
+		}
+		if _, ok := runningServices[name]; !ok {
 			return true
 		}
 	}
 	return false
+}
+
+// observedConfigDigest returns the shared config digest of managed containers
+// for desired services, or empty when it is missing or inconsistent.
+func observedConfigDigest(info StackInfo, project *types.Project) string {
+	digest := ""
+	for _, container := range info.Containers {
+		if _, desired := project.Services[container.Service]; !desired {
+			continue
+		}
+		if container.ConfigHash == "" {
+			return ""
+		}
+		if digest == "" {
+			digest = container.ConfigHash
+		} else if digest != container.ConfigHash {
+			return ""
+		}
+	}
+	return digest
 }
 
 // findExistingFiles returns candidate files that exist directly under a directory.
@@ -136,9 +157,20 @@ func findExistingFiles(dir string, names []string) []string {
 	return files
 }
 
-// isManagedStack reports whether the stack carries the ComposeFlux management label.
+// isManagedStack reports whether any container in the stack carries the ComposeFlux management label.
 func isManagedStack(containers []api.ContainerSummary) bool {
-	return len(containers) > 0 && containers[0].Labels != nil && containers[0].Labels[LabelManaged] == ValueTrue
+	return len(managedContainers(containers)) > 0
+}
+
+// managedContainers keeps only containers carrying the ComposeFlux management label.
+func managedContainers(containers []api.ContainerSummary) []api.ContainerSummary {
+	managed := make([]api.ContainerSummary, 0, len(containers))
+	for _, container := range containers {
+		if container.Labels[LabelManaged] == ValueTrue {
+			managed = append(managed, container)
+		}
+	}
+	return managed
 }
 
 // isContainerHealthy accepts running healthy containers and successful init containers.

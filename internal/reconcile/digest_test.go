@@ -58,6 +58,36 @@ var _ = Describe("configDigest", func() {
 		Expect(digest(loadWith("one"))).NotTo(Equal(digest(loadWith("two"))))
 	})
 
+	It("changes when a referenced top-level network changes", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n    networks: [ext]\nnetworks:\n  ext:\n    name: ${NETWORK}\n    external: true\n")
+		Expect(digest(load("NETWORK=one"))).NotTo(Equal(digest(load("NETWORK=two"))))
+	})
+
+	It("changes when a referenced top-level volume changes", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n    volumes:\n      - data:/data\nvolumes:\n  data:\n    name: ${VOLUME}\n")
+		Expect(digest(load("VOLUME=one"))).NotTo(Equal(digest(load("VOLUME=two"))))
+	})
+
+	It("changes when a referenced secret's resolved content changes", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n    secrets: [token]\nsecrets:\n  token:\n    environment: TOKEN\n")
+		Expect(digest(load("TOKEN=one"))).NotTo(Equal(digest(load("TOKEN=two"))))
+	})
+
+	It("changes when a referenced config's resolved content changes", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\n    configs: [settings]\nconfigs:\n  settings:\n    environment: SETTINGS\n")
+		Expect(digest(load("SETTINGS=one"))).NotTo(Equal(digest(load("SETTINGS=two"))))
+	})
+
+	It("changes when a build secret's resolved content changes", func() {
+		f.stack("app", "services:\n  web:\n    build:\n      context: .\n      secrets: [token]\nsecrets:\n  token:\n    environment: TOKEN\n")
+		Expect(digest(load("TOKEN=one"))).NotTo(Equal(digest(load("TOKEN=two"))))
+	})
+
+	It("ignores unreferenced top-level resources", func() {
+		f.stack("app", "services:\n  web:\n    image: nginx\nnetworks:\n  unused:\n    name: ${NETWORK}\nsecrets:\n  unused:\n    environment: UNUSED\n")
+		Expect(digest(load("NETWORK=one", "UNUSED=one"))).To(Equal(digest(load("NETWORK=two", "UNUSED=two"))))
+	})
+
 	It("ignores ComposeFlux-injected labels", func() {
 		f.stack("app", webService)
 		project := load()

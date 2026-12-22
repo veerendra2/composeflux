@@ -104,6 +104,36 @@ var _ = Describe("stack discovery", func() {
 			_, err := f.reconciler().getStackStates(ctx)
 			Expect(err).To(MatchError("daemon down"))
 		})
+
+		DescribeTable("bases management and health on managed containers independent of listing order",
+			func(first, second api.ContainerSummary) {
+				f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "app"}}, nil)
+				f.docker.EXPECT().Ps(ctx, "app").Return([]api.ContainerSummary{first, second}, nil)
+
+				states, err := f.reconciler().getStackStates(ctx)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(states["app"].Healthy).To(BeTrue())
+				Expect(states["app"].Containers).To(Equal([]ContainerInfo{{Service: "web", ConfigHash: "hash"}}))
+			},
+			Entry("exited unmanaged one-off first",
+				api.ContainerSummary{Service: "oneoff", State: StateExited, ExitCode: 1},
+				managedContainer("web", "hash")),
+			Entry("exited unmanaged one-off last",
+				managedContainer("web", "hash"),
+				api.ContainerSummary{Service: "oneoff", State: StateExited, ExitCode: 1}),
+		)
+
+		It("ignores an unmanaged one-off when checking health", func() {
+			f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "app"}}, nil)
+			f.docker.EXPECT().Ps(ctx, "app").Return([]api.ContainerSummary{
+				{Service: "oneoff", State: StateRunning},
+				managedContainer("web", "hash"),
+			}, nil)
+
+			states, err := f.reconciler().getStackStates(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(states["app"].Healthy).To(BeTrue())
+		})
 	})
 })
 
@@ -131,6 +161,20 @@ var _ = DescribeTable("stackDrifted",
 		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old", ConfigHash: "stale"}}}, "hash", []string{"web"}, false),
 	Entry("orphan container with missing hash is ignored",
 		StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}, {Service: "old"}}}, "hash", []string{"web"}, false),
+)
+
+var _ = DescribeTable("stackDrifted with zero-scale services",
+	func(service types.ServiceConfig, expected bool) {
+		project := &types.Project{Services: types.Services{
+			"web":    {Image: "nginx"},
+			"worker": service,
+		}}
+		info := StackInfo{Containers: []ContainerInfo{{Service: "web", ConfigHash: "hash"}}}
+		Expect(stackDrifted(info, project, "hash")).To(Equal(expected))
+	},
+	Entry("scale zero service without a container is not drifted", types.ServiceConfig{Scale: new(0)}, false),
+	Entry("replicas zero service without a container is not drifted", types.ServiceConfig{Deploy: &types.DeployConfig{Replicas: new(0)}}, false),
+	Entry("positive replica service without a container is drifted", types.ServiceConfig{Deploy: &types.DeployConfig{Replicas: new(2)}}, true),
 )
 
 var _ = DescribeTable("isContainerHealthy",

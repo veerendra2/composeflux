@@ -218,6 +218,13 @@ var _ = Describe("GitSync", func() {
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
 
+		It("does not report Drift for missing containers of zero-scale services", func() {
+			f.stack("app", "services:\n  web:\n    image: nginx\n  worker:\n    image: busybox\n    scale: 0\n  batch:\n    image: busybox\n    deploy:\n      replicas: 0\n")
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", f.projectDigest("app"))}})
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
 		It("rebuilds a drifted stack that builds images", func() {
 			f.write("stacks/built/Dockerfile", "FROM scratch\n")
 			f.stack("built", "services:\n  web:\n    build: .\n")
@@ -257,6 +264,16 @@ var _ = Describe("GitSync", func() {
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
 
+		It("ignores an exited unmanaged one-off listed before managed containers", func() {
+			f.stack("app", webService)
+			f.running(map[string][]api.ContainerSummary{"app": {
+				{Service: "oneoff", State: StateExited, ExitCode: 1},
+				managedContainer("web", f.projectDigest("app")),
+			}})
+			pullNothing()
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
 		It("writes the pre-build digest label when Build mutates the project", func() {
 			f.write("stacks/built/Dockerfile", "FROM scratch\n")
 			f.stack("built", "services:\n  web:\n    build: .\n")
@@ -289,6 +306,156 @@ var _ = Describe("GitSync", func() {
 			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
 			Expect(r.GitSync(ctx, false)).To(Succeed())
 			Expect(logs.String()).To(ContainSubstring("reason=changed"))
+		})
+	})
+
+	Context("with a buildable stack", func() {
+		const buildSecretService = "services:\n  web:\n    build: .\n    environment:\n      TOKEN: ${TOKEN}\n"
+
+		BeforeEach(func() {
+			f.write("stacks/built/Dockerfile", "FROM scratch\n")
+			f.stack("built", buildSecretService)
+			r = f.reconciler(f.withExternalSecrets)
+		})
+
+		It("does not stamp an unbuilt digest from a non-build Git selection", func() {
+			oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+			newDigest := f.projectDigestWithEnv("built", "TOKEN=two")
+			f.running(map[string][]api.ContainerSummary{"built": {managedContainer("web", oldDigest)}})
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+
+			f.write("stacks/stack.yml", "")
+			f.git.EXPECT().Pull(ctx).Return(change("stacks/stack.yml", gitrepo.ChangeActionUpdate), nil)
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, newDigest))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("does not stamp an unbuilt digest when retrying a failed non-build deploy", func() {
+			oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+			f.running(map[string][]api.ContainerSummary{"built": {managedContainer("web", oldDigest)}})
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+
+			f.write("stacks/stack.yml", "")
+			f.git.EXPECT().Pull(ctx).Return(change("stacks/stack.yml", gitrepo.ChangeActionUpdate), nil)
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				return errors.New("port in use")
+			})
+			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, oldDigest))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("retries a failed deploy without rebuilding when the built digest matches", func() {
+			digest := f.projectDigestWithEnv("built", "TOKEN=one")
+			f.running(map[string][]api.ContainerSummary{"built": nil})
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("built")).Return(errors.New("port in use"))
+			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
+
+			logs := captureLogs()
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, digest))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+			Expect(logs.String()).To(ContainSubstring("reason=retry"))
+		})
+
+		It("rebuilds on retry when the desired digest changed after a successful build", func() {
+			digest := f.projectDigestWithEnv("built", "TOKEN=two")
+			f.running(map[string][]api.ContainerSummary{"built": nil})
+
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("built")).Return(errors.New("port in use"))
+			Expect(r.GitSync(ctx, false)).To(HaveOccurred())
+
+			logs := captureLogs()
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, digest))
+				return nil
+			})
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+			Expect(logs.String()).To(ContainSubstring("reason=retry"))
+		})
+	})
+
+	Context("with external secrets", func() {
+		const secretService = "services:\n  web:\n    image: nginx\n    environment:\n      TOKEN: ${TOKEN}\n"
+
+		It("skips Drift-only deployment when the external secret snapshot is incomplete", func() {
+			f.stack("app", secretService)
+			oldDigest := f.projectDigestWithEnv("app", "TOKEN=one")
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", oldDigest)}})
+			r = f.reconciler(f.withExternalSecrets)
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, false, nil)
+
+			Expect(r.GitSync(ctx, false)).To(Succeed())
+		})
+
+		It("still deploys other selection reasons with the partial snapshot", func() {
+			f.stack("app", secretService)
+			desired := f.projectDigestWithEnv("app", "TOKEN=two")
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
+			r = f.reconciler(f.withExternalSecrets)
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, false, nil)
+			f.docker.EXPECT().Build(ctx, named("app")).Return(nil)
+			f.docker.EXPECT().Up(ctx, named("app")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+				Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, desired))
+				return nil
+			})
+
+			Expect(r.GitSync(ctx, true)).To(Succeed())
+		})
+
+		It("still deploys Drift when the external secret snapshot is complete", func() {
+			f.stack("app", secretService)
+			oldDigest := f.projectDigestWithEnv("app", "TOKEN=one")
+			f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", oldDigest)}})
+			r = f.reconciler(f.withExternalSecrets)
+			pullNothing()
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+			f.docker.EXPECT().Up(ctx, named("app")).Return(nil)
+
+			Expect(r.GitSync(ctx, false)).To(Succeed())
 		})
 	})
 

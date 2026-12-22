@@ -30,7 +30,7 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 		return err
 	}
 
-	sharedSecrets, _, err := r.loadSharedSecrets(stackRoot)
+	sharedSecrets, _, _, err := r.loadSharedSecrets(stackRoot)
 	if err != nil {
 		return err
 	}

@@ -11,8 +11,9 @@ type Config struct {
 }
 
 type Client interface {
-	// FetchAll retrieves all secrets from the remote provider.
-	FetchAll() (map[string]*string, error)
+	// FetchAll retrieves all secrets from the remote provider. complete is false when some
+	// configured sources failed and the returned secrets are a best-effort snapshot.
+	FetchAll() (secrets map[string]*string, complete bool, err error)
 	// Get retrieves one secret by key or ID.
 	Get(id string) (string, error)
 	Close()

@@ -43,10 +43,10 @@ type bitwardenClient struct {
 }
 
 // FetchAll retrieves all secrets.
-func (c *bitwardenClient) FetchAll() (map[string]*string, error) {
+func (c *bitwardenClient) FetchAll() (map[string]*string, bool, error) {
 	resp, err := c.bwClient.Secrets().Sync(c.organizationID, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	secrets := make(map[string]*string)
@@ -57,7 +57,7 @@ func (c *bitwardenClient) FetchAll() (map[string]*string, error) {
 		}
 	}
 
-	return secrets, nil
+	return secrets, true, nil
 }
 
 // Get retrieves a secret value by secret ID.
