@@ -77,7 +77,7 @@ Do not reopen these without a new requirement or concrete conflict. Larger decis
 - **Config**: `kong` tags hold flag, env var, default, and help; embed shared config with `embed:""`; `yaml` tags (`go.yaml.in/yaml/v4`) for `stack.yml`.
 - **Errors**: wrap with `%w`; compare sentinels with `errors.Is`; warn and continue inside reconciliation loops; fatal only at the `cmd` layer. Never `panic` in `internal/` or `pkg/`.
 - **Logging**: `log/slog` only, never `logrus` or `fmt.Println`. The Docker SDK's logrus is bridged in `pkg/dockercompose/logger.go`.
-  - Common keys (non-exhaustive): `stack_name`, `stack_path`, `error`, `path`, `signal`.
+  - Common keys (non-exhaustive): `stack_name`, `stack_path`, `error`, `path`.
   - Levels: `Debug` for internals and intentional skips; `Info` for lifecycle and outcomes; `Warn` for recoverable per-stack failures; `Error` once at the outer boundary; inner per-stack `Warn`s may precede it.
   - Messages: "Failed to X", no filler.
 - **Context**: first parameter on I/O functions; bound external calls with `context.WithTimeout` and `defer cancel()`; handle `ctx.Done()` in loops.
