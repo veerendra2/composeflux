@@ -12,7 +12,7 @@ const appName = "composeflux"
 
 var cli struct {
 	Run  RunCmd  `cmd:"" default:"1" help:"Run ComposeFlux in daemon mode (continuous reconciliation)"`
-	Sync SyncCmd `cmd:"" help:"Perform a one-shot sync and deploy"`
+	Sync SyncCmd `cmd:"" help:"Perform a one-shot drift-based sync and deploy"`
 
 	Log     slogger.Config   `embed:"" prefix:"log-" envprefix:"LOG_"`
 	Version kong.VersionFlag `name:"version" help:"Print version information and exit"`

@@ -8,6 +8,7 @@ import (
 
 type SyncCmd struct {
 	CommonConfig `embed:""`
+	Force        bool `name:"force" help:"Redeploy every non-suspended stack regardless of Drift or Git changes"`
 }
 
 // AfterApply validates the shared configuration after CLI values are applied.
@@ -15,7 +16,7 @@ func (s *SyncCmd) AfterApply() error {
 	return s.Validate()
 }
 
-// Run performs one forced reconciliation and then exits.
+// Run performs one drift-based reconciliation and then exits.
 func (s *SyncCmd) Run() error {
 	rClient, ctx, cleanup, err := s.Setup()
 	if err != nil {
@@ -27,7 +28,7 @@ func (s *SyncCmd) Run() error {
 	defer cancel()
 
 	slog.Debug("Starting one-shot sync")
-	if err := rClient.GitSync(syncCtx, true); err != nil {
+	if err := rClient.GitSync(syncCtx, s.Force); err != nil {
 		slog.Error("Sync failed", "error", err)
 		return err
 	}

@@ -51,28 +51,31 @@ var _ = Describe("infisicalClient", func() {
 				{SecretKey: "B", SecretValue: "app-b"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, complete, err := client.FetchAll()
 			Expect(err).NotTo(HaveOccurred())
+			Expect(complete).To(BeTrue())
 			Expect(result).To(HaveLen(2))
 			Expect(*result["A"]).To(Equal("shared-a"))
 			Expect(*result["B"]).To(Equal("app-b"))
 		})
 
-		It("keeps successful paths when another path fails", func() {
+		It("keeps successful paths and reports an incomplete snapshot when another path fails", func() {
 			secrets.EXPECT().ListSecrets(listOptions("/shared")).Return(infisical.ListSecretsResult{}, errors.New("forbidden"))
 			secrets.EXPECT().ListSecrets(listOptions("/app")).Return(infisical.ListSecretsResult{Secrets: []models.Secret{
 				{SecretKey: "A", SecretValue: "app-a"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, complete, err := client.FetchAll()
 			Expect(err).NotTo(HaveOccurred())
+			Expect(complete).To(BeFalse())
 			Expect(result).To(HaveKey("A"))
 		})
 
 		It("fails when every path fails", func() {
 			secrets.EXPECT().ListSecrets(gomock.Any()).Return(infisical.ListSecretsResult{}, errors.New("down")).Times(2)
 
-			_, err := client.FetchAll()
+			_, complete, err := client.FetchAll()
+			Expect(complete).To(BeFalse())
 			Expect(err).To(MatchError(ContainSubstring("all configured paths")))
 		})
 	})

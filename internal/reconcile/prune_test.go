@@ -61,6 +61,16 @@ var _ = Describe("PruneStacks", func() {
 		Expect(err).To(MatchError(ContainSubstring("failed to list containers for stack broken")))
 	})
 
+	It("prunes managed stacks listed after unmanaged containers", func() {
+		f.docker.EXPECT().List(ctx).Return([]api.Stack{{Name: "old"}}, nil)
+		f.docker.EXPECT().Ps(ctx, "old").Return([]api.ContainerSummary{
+			{Service: "oneoff", State: StateExited, ExitCode: 1},
+			managed(StateRunning, ""),
+		}, nil)
+		f.docker.EXPECT().Down(ctx, "old").Return(nil)
+		Expect(f.reconciler().PruneStacks(ctx, nil)).To(Succeed())
+	})
+
 	It("returns list errors", func() {
 		f.docker.EXPECT().List(ctx).Return(nil, errors.New("daemon down"))
 		Expect(f.reconciler().PruneStacks(ctx, nil)).To(MatchError("daemon down"))

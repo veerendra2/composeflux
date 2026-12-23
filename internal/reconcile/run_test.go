@@ -52,8 +52,36 @@ var _ = Describe("Run", func() {
 		Expect(f.reconciler().Run(context.Background())).To(MatchError("failed initial sync: network down"))
 	})
 
+	It("deploys a drifted stack on startup", func() {
+		f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
+		r := f.reconciler(func(r *Reconciler) { r.gitInterval = time.Hour })
+		deployed := make(chan struct{}, 1)
+		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
+		f.docker.EXPECT().Up(gomock.Any(), named("app")).DoAndReturn(func(context.Context, *types.Project) error {
+			signal(deployed)
+			return nil
+		})
+
+		start(r)
+		Eventually(deployed).Should(Receive())
+	})
+
+	It("skips matching stacks on startup", func() {
+		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
+		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		checked := make(chan struct{}, 1)
+		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
+		f.git.EXPECT().HasUpdates(gomock.Any()).DoAndReturn(func(context.Context) (bool, string, string, error) {
+			signal(checked)
+			return false, "", "", nil
+		}).AnyTimes()
+
+		start(r)
+		Eventually(checked).Should(Receive())
+	})
+
 	It("syncs when Git has updates and retries pending syncs without fetching", func() {
-		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
 		deployed := make(chan struct{}, 1)
 		gomock.InOrder(
@@ -75,7 +103,7 @@ var _ = Describe("Run", func() {
 	})
 
 	It("runs health reconciliation and resource pruning on their intervals", func() {
-		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		r := f.reconciler(func(r *Reconciler) {
 			r.gitInterval = time.Hour
 			r.healthInterval = tick
@@ -97,7 +125,7 @@ var _ = Describe("Run", func() {
 		})
 		var failures atomic.Int32
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
-		f.docker.EXPECT().Ps(gomock.Any(), "app").Return(healthy(), nil)
+		f.docker.EXPECT().Ps(gomock.Any(), "app").Return(f.upToDate("app"), nil)
 		f.docker.EXPECT().Prune(gomock.Any()).DoAndReturn(func(context.Context) error {
 			failures.Add(1)
 			return errors.New("prune failed")
@@ -117,7 +145,7 @@ var _ = Describe("Run", func() {
 	})
 
 	It("runs image updates on the cron schedule and survives failed checks", func() {
-		f.running(map[string][]api.ContainerSummary{"app": healthy()})
+		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		r := f.reconciler(f.withExternalSecrets, func(r *Reconciler) {
 			r.gitInterval = time.Hour
 			r.imageUpdateSchedule = "@every 1s"
@@ -125,9 +153,9 @@ var _ = Describe("Run", func() {
 		checked := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
 		gomock.InOrder(
-			f.external.EXPECT().FetchAll().Return(nil, nil),
-			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized")),
-			f.external.EXPECT().FetchAll().Return(nil, nil).AnyTimes(),
+			f.external.EXPECT().FetchAll().Return(nil, true, nil),
+			f.external.EXPECT().FetchAll().Return(nil, false, errors.New("unauthorized")),
+			f.external.EXPECT().FetchAll().Return(nil, true, nil).AnyTimes(),
 		)
 		f.docker.EXPECT().HasImageUpdates(gomock.Any(), named("app")).DoAndReturn(
 			func(context.Context, *types.Project) (bool, error) {

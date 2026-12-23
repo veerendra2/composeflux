@@ -30,11 +30,16 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 		return err
 	}
 
-	sharedSecrets, _, err := r.loadSharedSecrets(stackRoot)
+	sharedSecrets, _, _, err := r.loadSharedSecrets(stackRoot)
 	if err != nil {
 		return err
 	}
 
+	var (
+		stackStates  StackStateMap
+		statesLoaded bool
+		statesErr    error
+	)
 	for _, composeCfg := range composeCfgs {
 		loaded, err := r.loadProjectWithSecrets(ctx, repoPath, composeCfg, sharedSecrets)
 		if err != nil {
@@ -68,6 +73,19 @@ func (r *Reconciler) UpdateImages(ctx context.Context) error {
 		if err := r.dClient.Pull(ctx, loaded.project); err != nil {
 			slog.Warn("Failed to pull updated images, skipping redeploy", "stack_name", loaded.project.Name, "error", err)
 			continue
+		}
+
+		if projectBuildsImages(loaded.project) {
+			if !statesLoaded {
+				stackStates, statesErr = r.getStackStates(ctx)
+				statesLoaded = true
+				if statesErr != nil {
+					slog.Warn("Failed to get stack states, skipping built digest refresh", "error", statesErr)
+				}
+			}
+			if statesErr == nil {
+				r.seedBuiltDigest(stackStates[loaded.project.Name], loaded.project, r.pendingRetryStacks())
+			}
 		}
 
 		start := time.Now()
