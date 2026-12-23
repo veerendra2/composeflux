@@ -53,14 +53,13 @@ One execution of any ComposeFlux loop: **Git Sync**, health reconciliation, imag
 _Avoid_: Cycle, run
 
 **Git Sync**:
-The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** affected by the change. Also written **Git sync**.
+The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** selected by **Change Impact**. Also written **Git sync**.
 
 **Force Sync**:
-`composeflux sync`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
+`composeflux sync --force`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
 
 **Change Impact**:
-The decision whether a **Stack** must be deployed and whether it must be rebuilt: because it is new, unhealthy, retried or force-synced, or because a Git diff touches its dependency paths.
-_Avoid_: Drift
+Also called **Drift**. The decision whether a **Stack** must be deployed and whether it must be rebuilt: because it is new, unhealthy, retried or force-synced, its running configuration differs from Git, or a Git diff touches its dependency paths.
 
 **Prune**:
 The host-wide removal of unused Docker images, anonymous volumes, networks, and build cache; containers are not pruned.

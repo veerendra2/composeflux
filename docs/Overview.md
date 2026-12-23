@@ -9,12 +9,20 @@ ComposeFlux reconciles the Docker stacks located under a path (`STACK_PATH`) in 
 deploy key. It is standalone: there is no central management service, UI, or database. Managing stacks on a host
 therefore means running ComposeFlux on that host and pointing `STACK_PATH` at the directory that holds those stacks.
 
-Every `GIT_INTERVAL`, ComposeFlux:
+On startup, when a Git update is detected every `GIT_INTERVAL`, on pending retries, and during `composeflux sync`,
+ComposeFlux:
 
 1. Pulls the Git repository.
-2. Finds the stacks affected by the new commits.
+2. Finds the stacks affected by the new commits or whose running configuration has drifted from Git.
 3. Loads their secrets and deploys them with Docker Compose.
 4. Removes stacks whose directories were deleted from Git.
+
+Each **Git Sync** pass selects stacks by **Change Impact**, including Drift: a healthy stack is redeployed when a
+managed container's `composeflux.config-hash` label is missing or differs from the desired configuration digest, or
+when a desired service with nonzero scale has no container. Services configured with `scale: 0` or
+`deploy.replicas: 0` are not expected to have containers. Unmanaged one-off and orphan containers are ignored, and a
+stack's management and health are determined from managed containers regardless of container listing order. Healthy
+stacks that match are skipped.
 
 ## Structure
 
@@ -64,9 +72,17 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
 
     When a stack builds an image, changing any of its Compose source files rebuilds that image before deployment, even
     if the edit did not touch build arguments. This keeps build-time values from going stale, at the cost of some
-    unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files do not trigger a rebuild
-    on their own, unless the file is also inside a tracked build context. Run `composeflux sync` to force a rebuild
-    after changing one of them.
+    unnecessary rebuilds. Changes to `.env`, service `env_file`, `stack.yml`, and secret files are selected as Git
+    changes and deploy without a rebuild unless the file is inside a tracked build context. When no earlier reason
+    selects a stack, Drift-triggered deploys (for example a rotated external secret or a missing or stale config-hash
+    label) rebuild the stack if it builds images. A deployment that skips `Build` on a buildable stack writes the last
+    built digest only when it matches the desired digest; otherwise it writes an empty digest, rather than a newly
+    desired digest that was never built. An empty digest counts as Drift and triggers a rebuild even when configuration
+    is unchanged. The cached built digest refreshes from observed managed container labels unless a local build is
+    awaiting a retry. A pending retry remembers a digest built before a failed deploy and rebuilds when the desired
+    digest changes; a retry that skipped `Build` keeps any previously known built digest, including one observed from
+    containers, but when no built digest is known it does not rebuild on a desired-digest change. Run
+    `composeflux sync --force` to redeploy and rebuild every non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -76,7 +92,9 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
 ## Stack configuration
 
 An optional `stack.yml` in `STACK_PATH` controls deployment order and defines environment variables shared by all
-stacks. The file name is configurable with `CONFIG_FILE` and is resolved relative to `STACK_PATH`.
+stacks. The file name is configurable with `CONFIG_FILE` and is resolved relative to `STACK_PATH`. Both `STACK_PATH`
+and `CONFIG_FILE` must be relative paths that stay inside the repository or stack path; absolute or `..`-escaping
+values fail startup validation, while symlinks are checked at runtime.
 
 ```yaml
 startup_order:
@@ -91,14 +109,16 @@ envs:
 - `startup_order` lists stacks that must deploy first. The remaining stacks deploy afterwards in no guaranteed order.
 - `envs` are available for Compose interpolation in every stack.
 - Names in `startup_order` must match directory names. Unknown names are reported in the log and skipped.
-- A missing `stack.yml` is allowed. A malformed or unreadable file stops the current reconciliation pass.
+- A missing `stack.yml` is allowed. A malformed or unreadable file, or an invalid `CONFIG_FILE` path, stops the
+  current reconciliation pass and is not retried on the next Git tick; it recovers when a later Git commit fixes it.
 
 ## Background Operations
 
 ### Health reconciliation
 
 Set `HEALTH_RECONCILE_INTERVAL` to enable periodic health checks; they are disabled by default. When enabled,
-ComposeFlux redeploys any managed stack that contains an unhealthy container. Git is not pulled for this recovery.
+ComposeFlux redeploys any managed stack that contains an unhealthy managed container; unmanaged containers are
+ignored. Git is not pulled for this recovery.
 
 A container is healthy when either of these is true:
 
@@ -107,7 +127,7 @@ A container is healthy when either of these is true:
   init container as an expected exit.
 
 Every other state is unhealthy, including `restarting`, `paused`, `dead`, and `exited` without the init label. A stack
-is unhealthy when any of its containers is unhealthy. After three consecutive failed deployments, ComposeFlux stops
+is unhealthy when any of its managed containers is unhealthy. After three consecutive failed deployments, ComposeFlux stops
 trying the stack until the next successful Git sync or image update.
 
 ### Automatic image updates
@@ -167,7 +187,13 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
     [Infisical](https://infisical.com/docs) are supported as external providers.
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
-changing a secret in the provider, run `composeflux sync` to apply it.
+changing a secret in the provider, run `composeflux sync` to detect the changed rendered configuration and apply it;
+`composeflux sync --force` redeploys every non-suspended stack regardless of Drift.
+
+When Infisical reads only some of its configured paths (ADR 0006), ComposeFlux uses the values it received but treats
+the snapshot as incomplete. A Git Sync pass with an incomplete snapshot skips Drift-only deployments so healthy
+containers are not replaced with missing or fallback values; stacks selected for another reason still deploy with the
+best-effort values.
 
 ![ComposeFlux fetching secrets from an external provider](./assets/composeflux-secrets-manager.png)
 
@@ -196,8 +222,12 @@ services:
 
 ## Labels
 
-ComposeFlux adds `composeflux.managed`, `composeflux.version`, and `composeflux.deployed-at` labels to every service
-during deployment. The managed label can be used to list stacks:
+ComposeFlux adds `composeflux.managed`, `composeflux.version`, `composeflux.deployed-at`, and `composeflux.config-hash`
+labels to every service during deployment. The config-hash label holds the configuration digest used for Drift
+detection: rendered services plus the top-level networks, volumes, secrets, configs, and models they reference,
+including resolved secret and config content and contents read from referenced `file:` paths. For a buildable stack, a
+deployment that skips `Build` writes the last built digest (or an empty digest when unknown) instead of recording a
+desired digest that was never built. The managed label can be used to list stacks:
 
 ```bash
 docker ps --filter "label=composeflux.managed=true"

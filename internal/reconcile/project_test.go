@@ -25,31 +25,33 @@ var _ = Describe("secret loading", func() {
 
 	Describe("loadSharedSecrets", func() {
 		It("returns an empty map without secret providers", func() {
-			secrets, files, err := f.reconciler().loadSharedSecrets(f.stackRoot)
+			secrets, files, complete, err := f.reconciler().loadSharedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(complete).To(BeTrue())
 			Expect(secrets).To(BeEmpty())
 			Expect(files).To(BeNil())
 		})
 
 		It("overlays root encrypted secrets on external secrets", func() {
-			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": new("remote"), "B": new("remote")}, nil)
+			f.external.EXPECT().FetchAll().Return(map[string]*string{"A": new("remote"), "B": new("remote")}, false, nil)
 			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(map[string]*string{"B": new("local")}, []string{"/secrets.age"}, nil)
 
-			secrets, files, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
+			secrets, files, complete, err := f.reconciler(f.withExternalSecrets, f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(complete).To(BeFalse())
 			Expect(secrets).To(Equal(map[string]*string{"A": new("remote"), "B": new("local")}))
 			Expect(files).To(Equal([]string{"/secrets.age"}))
 		})
 
 		It("returns remote fetch errors", func() {
-			f.external.EXPECT().FetchAll().Return(nil, errors.New("unauthorized"))
-			_, _, err := f.reconciler(f.withExternalSecrets).loadSharedSecrets(f.stackRoot)
+			f.external.EXPECT().FetchAll().Return(nil, false, errors.New("unauthorized"))
+			_, _, _, err := f.reconciler(f.withExternalSecrets).loadSharedSecrets(f.stackRoot)
 			Expect(err).To(MatchError(ContainSubstring("failed to fetch external secrets: unauthorized")))
 		})
 
 		It("returns root decryption errors", func() {
 			f.encrypted.EXPECT().Decrypt(f.stackRoot).Return(nil, nil, errors.New("bad key"))
-			_, _, err := f.reconciler(f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
+			_, _, _, err := f.reconciler(f.withEncryptedSecrets).loadSharedSecrets(f.stackRoot)
 			Expect(err).To(MatchError(ContainSubstring("failed to decrypt root encrypted secrets")))
 		})
 	})

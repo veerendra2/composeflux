@@ -90,3 +90,17 @@ Do not reopen these without a new requirement or concrete conflict. Larger decis
 - `ci.yml` runs `golangci-lint` and `go test -race ./...` on PRs and `main`; `release.yml` publishes multi-arch images on `v*.*.*` tags.
 - CGO is required (`CGO_ENABLED=1`) for the Bitwarden SDK. Version info is injected via `-ldflags`.
 - Internal notes go under `docs/internal/`, which stays in MkDocs `exclude_docs`. `task compose` needs an untracked local `compose-dev.yml`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `veerendra2/composeflux`; agent task tickets for an existing issue are its sub-issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

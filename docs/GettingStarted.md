@@ -72,9 +72,14 @@ The following configuration deploys every stack under `stacks/` in the repositor
     ```
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
-between restarts. If the initial sync fails, the process exits with the error in the log.
+between restarts. If the initial sync fails, ComposeFlux logs the error and enters its reconciliation loop. Git Pull,
+Docker `List`/`Ps` stack-state, and shared secrets failures keep pending state and retry on the next `GIT_INTERVAL`; an
+unreadable or malformed `stack.yml` or invalid config path stops the pass and waits for a later Git commit. Invalid
+startup configuration and client initialization failures still stop startup.
 
-After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL` (default `5m`).
+On startup, ComposeFlux deploys new, changed, unhealthy, and Drifted stacks, and skips healthy stacks whose running
+configuration matches Git. After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL`
+(default `5m`).
 
 The SSH deploy key can also be fetched from an external secrets manager (Bitwarden or Infisical) by setting
 `GIT_DEPLOY_KEY_SECRET_REF`. For Bitwarden the value is the secret ID; for Infisical it is the secret key name. See
@@ -118,7 +123,7 @@ ansible-galaxy collection install community.docker   # required by the role
 
 ```bash
 ansible-playbook playbook.yml
-ansible-playbook playbook.yml --tags sync   # force a reconciliation now
+ansible-playbook playbook.yml --tags sync   # reconcile changed or drifted stacks now
 ```
 
 Role variables map to the environment variables below. See the
@@ -127,15 +132,16 @@ list.
 
 ## Options
 
-Every option has an environment variable and a command-line flag. Flags apply to both `run` and `sync`.
+Every option has an environment variable and a command-line flag, except `--force`, which is a `sync`-only flag with
+no environment variable. Other flags apply to both `run` and `sync`.
 
 ### Core
 
 | Environment variable        | Flag                      | Default     | Description                                                                                                                                |
 | --------------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GIT_REPO_URL`              | `--repo-url`              | required    | SSH URL of the Git repository.                                                                                                             |
-| `STACK_PATH`                | `--stack-path`            | required    | Directory in the repository that contains the stacks.                                                                                      |
-| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`.                                                                     |
+| `STACK_PATH`                | `--stack-path`            | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                              |
+| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                        |
 | `GIT_INTERVAL`              | `--git-interval`          | `5m`        | Git polling interval. Must be greater than zero.                                                                                           |
 | `HEALTH_RECONCILE_INTERVAL` | `--health-interval`       | `0`         | Health reconciliation interval. `0` disables it.                                                                                           |
 | `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule` | empty       | Cron expression for image update checks. Empty disables it.                                                                                |
@@ -188,15 +194,20 @@ Every option has an environment variable and a command-line flag. Flags apply to
 
 ### Commands
 
-| Command            | Description                                                              |
-| ------------------ | ------------------------------------------------------------------------ |
-| `composeflux run`  | Daemon mode. Polls Git and reconciles continuously. This is the default. |
-| `composeflux sync` | Performs one forced reconciliation, then exits.                          |
+| Command                     | Description                                                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                 |
+| `composeflux sync`          | Performs one drift-based reconciliation, then exits.                                     |
+| `composeflux sync --force`  | Redeploys every non-suspended stack regardless of Drift or Git changes, then exits.      |
+
+`composeflux sync` pulls Git, deploys stacks selected by **Change Impact** (including Drift), prunes removed stacks,
+and exits non-zero when the pass fails or a Stack build/deploy fails. Per-stack load failures warn and continue.
 
 To run a one-shot sync against a running container:
 
 ```bash
 docker exec composeflux /composeflux sync
+docker exec composeflux /composeflux sync --force   # redeploy every non-suspended stack
 ```
 
 ComposeFlux validates the configuration before starting. `GIT_INTERVAL` must be greater than zero, health and prune
@@ -272,7 +283,8 @@ volumes:
 ## Verify
 
 ```bash
-# Follow logs. The initial sync reports deployed stacks and any failures.
+# Follow logs. The initial sync reports deployed stacks and any failures;
+# transient Git, Docker List/Ps, and shared secrets failures retry on GIT_INTERVAL.
 docker compose logs -f
 
 # List managed containers.
@@ -282,13 +294,13 @@ docker ps --filter "label=composeflux.managed=true"
 docker compose ls
 ```
 
-Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
+Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `unhealthy`, `retry`, `force`, `drifted`, `image_update`) and `duration`. The `Stack deployment summary` with counts for deployed, failed, and skipped stacks logs at warning level when any stack fails to load or deploy, and at debug level otherwise.
 
 ## Troubleshooting
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A change is not deployed yet                  | Wait for `GIT_INTERVAL`, or run `docker exec composeflux /composeflux sync`.                                  |
+| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux sync` or startup/pending Git Sync. |
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |

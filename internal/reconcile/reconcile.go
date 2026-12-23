@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"fmt"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -37,6 +38,23 @@ func (c Config) Validate() error {
 			return fmt.Errorf("invalid --image-update-schedule: %w", err)
 		}
 	}
+	if err := validateRelativePath("--stack-path", "repository root", c.StackPath); err != nil {
+		return err
+	}
+	if err := validateRelativePath("--config-file", "stack path", c.ConfigFile); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateRelativePath rejects absolute or escaping configuration paths before clients initialize.
+func validateRelativePath(flag, rootDescription, value string) error {
+	if filepath.IsAbs(value) {
+		return fmt.Errorf("%s must be a relative path", flag)
+	}
+	if !pathWithinRoot(".", filepath.Clean(value)) {
+		return fmt.Errorf("%s must not escape the %s", flag, rootDescription)
+	}
 	return nil
 }
 
@@ -57,6 +75,7 @@ type Reconciler struct {
 	reconcileMu      sync.Mutex
 	healthFailCounts map[string]int
 	pendingGitSync   *pendingGitSync
+	builtDigests     map[string]string
 }
 
 // New creates a reconciler from its configuration and integration clients.
@@ -79,5 +98,6 @@ func New(cfg Config, lClient encryptedsecrets.Client, rClient externalsecrets.Cl
 		dClient:   dClient,
 
 		healthFailCounts: make(map[string]int),
+		builtDigests:     make(map[string]string),
 	}, nil
 }

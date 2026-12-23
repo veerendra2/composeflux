@@ -17,7 +17,7 @@ and deploys the affected stacks without manual intervention.
 | Feature                  | Description                                                                                            |
 | ------------------------ | ------------------------------------------------------------------------------------------------------ |
 | GitOps driven            | Deployments follow the Git repository                                                                  |
-| Change detection         | Only stacks affected by a commit are redeployed                                                        |
+| Change detection         | Only stacks affected by a commit or configuration drift are redeployed                                 |
 | Lightweight and headless | Single container, no UI, no database, no control plane                                                 |
 | Pure Go implementation   | Native Docker Compose SDK, no shell execution                                                          |
 | Encrypted secrets        | Optional [age](https://github.com/FiloSottile/age) support for `*.age` files, decrypted in memory      |

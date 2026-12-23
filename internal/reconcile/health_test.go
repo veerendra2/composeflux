@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -78,5 +79,58 @@ var _ = Describe("ReconcileHealth", func() {
 		f.running(map[string][]api.ContainerSummary{"app": unhealthy()})
 		f.write("stacks/stack.yml", "envs: [broken\n")
 		Expect(r.ReconcileHealth(ctx)).To(MatchError(ContainSubstring("failed to load stack config")))
+	})
+
+	It("writes an empty digest and rebuilds later when redeploying a buildable stack with unbuilt changes", func() {
+		f.write("stacks/built/Dockerfile", "FROM scratch\n")
+		f.stack("built", "services:\n  web:\n    build: .\n    environment:\n      TOKEN: ${TOKEN}\n")
+		oldDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+		newDigest := f.projectDigestWithEnv("built", "TOKEN=two")
+		unhealthyContainer := managedContainer("web", oldDigest)
+		unhealthyContainer.Health = Unhealthy
+		running := map[string][]api.ContainerSummary{"built": {unhealthyContainer}}
+		f.running(running)
+		r = f.reconciler(f.withExternalSecrets)
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, ""))
+			return nil
+		})
+
+		Expect(r.ReconcileHealth(ctx)).To(Succeed())
+
+		running["built"] = []api.ContainerSummary{managedContainer("web", "")}
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("two")}, true, nil)
+		f.git.EXPECT().Pull(ctx).Return(nil, nil)
+		f.docker.EXPECT().Build(ctx, named("built")).Return(nil)
+		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, newDigest))
+			return nil
+		})
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+	})
+
+	It("refreshes the cached built digest from observed containers before redeploying", func() {
+		f.write("stacks/built/Dockerfile", "FROM scratch\n")
+		f.stack("built", "services:\n  web:\n    build: .\n    environment:\n      TOKEN: ${TOKEN}\n")
+		cachedDigest := f.projectDigestWithEnv("built", "TOKEN=one")
+		externalDigest := f.projectDigestWithEnv("built", "TOKEN=two")
+		running := map[string][]api.ContainerSummary{"built": {managedContainer("web", cachedDigest)}}
+		f.running(running)
+		r = f.reconciler(f.withExternalSecrets)
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+		f.git.EXPECT().Pull(ctx).Return(nil, nil)
+		Expect(r.GitSync(ctx, false)).To(Succeed())
+
+		unhealthyContainer := managedContainer("web", externalDigest)
+		unhealthyContainer.Health = Unhealthy
+		running["built"] = []api.ContainerSummary{unhealthyContainer}
+		f.external.EXPECT().FetchAll().Return(map[string]*string{"TOKEN": new("one")}, true, nil)
+		f.docker.EXPECT().Up(ctx, named("built")).DoAndReturn(func(_ context.Context, project *types.Project) error {
+			Expect(project.Services["web"].Labels).To(HaveKeyWithValue(LabelConfigHash, ""))
+			return nil
+		})
+
+		Expect(r.ReconcileHealth(ctx)).To(Succeed())
 	})
 })

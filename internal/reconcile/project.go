@@ -23,25 +23,28 @@ type loadedProject struct {
 }
 
 // loadSharedSecrets merges external secrets with stack-root encrypted secrets.
-func (r *Reconciler) loadSharedSecrets(stackRoot string) (map[string]*string, []string, error) {
+// complete is false when the external provider returned a partial snapshot.
+func (r *Reconciler) loadSharedSecrets(stackRoot string) (map[string]*string, []string, bool, error) {
 	sharedSecrets := make(map[string]*string)
+	complete := true
 	if r.extClient != nil {
-		secrets, err := r.extClient.FetchAll()
+		secrets, extComplete, err := r.extClient.FetchAll()
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to fetch external secrets: %w", err)
+			return nil, nil, false, fmt.Errorf("failed to fetch external secrets: %w", err)
 		}
+		complete = extComplete
 		maps.Copy(sharedSecrets, secrets)
 	}
 	if r.encClient == nil {
-		return sharedSecrets, nil, nil
+		return sharedSecrets, nil, complete, nil
 	}
 
 	encryptedSecrets, encryptedFiles, err := r.encClient.Decrypt(stackRoot)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to decrypt root encrypted secrets in %s: %w", stackRoot, err)
+		return nil, nil, false, fmt.Errorf("failed to decrypt root encrypted secrets in %s: %w", stackRoot, err)
 	}
 	maps.Copy(sharedSecrets, encryptedSecrets)
-	return sharedSecrets, encryptedFiles, nil
+	return sharedSecrets, encryptedFiles, complete, nil
 }
 
 // loadProjectWithSecrets loads a project after applying shared, stack, and included-directory secrets.

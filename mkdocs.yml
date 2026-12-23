@@ -12,6 +12,7 @@ exclude_docs: |
   superpowers/
   overrides/
   adr/
+  agents/
 
 theme:
   name: material

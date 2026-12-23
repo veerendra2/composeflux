@@ -52,12 +52,13 @@ func (mr *MockExternalSecretsClientMockRecorder) Close() *gomock.Call {
 }
 
 // FetchAll mocks base method.
-func (m *MockExternalSecretsClient) FetchAll() (map[string]*string, error) {
+func (m *MockExternalSecretsClient) FetchAll() (map[string]*string, bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FetchAll")
 	ret0, _ := ret[0].(map[string]*string)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
 }
 
 // FetchAll indicates an expected call of FetchAll.
