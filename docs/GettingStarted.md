@@ -72,7 +72,10 @@ The following configuration deploys every stack under `stacks/` in the repositor
     ```
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
-between restarts. If the initial sync fails, the process exits with the error in the log.
+between restarts. If the initial sync fails, ComposeFlux logs the error and enters its reconciliation loop. Git Pull,
+Docker `List`/`Ps` stack-state, and shared secrets failures keep pending state and retry on the next `GIT_INTERVAL`; an
+unreadable or malformed `stack.yml` or invalid config path stops the pass and waits for a later Git commit. Invalid
+startup configuration and client initialization failures still stop startup.
 
 On startup, ComposeFlux deploys new, changed, unhealthy, and Drifted stacks, and skips healthy stacks whose running
 configuration matches Git. After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL`
@@ -137,8 +140,8 @@ no environment variable. Other flags apply to both `run` and `sync`.
 | Environment variable        | Flag                      | Default     | Description                                                                                                                                |
 | --------------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `GIT_REPO_URL`              | `--repo-url`              | required    | SSH URL of the Git repository.                                                                                                             |
-| `STACK_PATH`                | `--stack-path`            | required    | Directory in the repository that contains the stacks.                                                                                      |
-| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`.                                                                     |
+| `STACK_PATH`                | `--stack-path`            | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                              |
+| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                        |
 | `GIT_INTERVAL`              | `--git-interval`          | `5m`        | Git polling interval. Must be greater than zero.                                                                                           |
 | `HEALTH_RECONCILE_INTERVAL` | `--health-interval`       | `0`         | Health reconciliation interval. `0` disables it.                                                                                           |
 | `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule` | empty       | Cron expression for image update checks. Empty disables it.                                                                                |
@@ -280,7 +283,8 @@ volumes:
 ## Verify
 
 ```bash
-# Follow logs. The initial sync reports deployed stacks and any failures.
+# Follow logs. The initial sync reports deployed stacks and any failures;
+# transient Git, Docker List/Ps, and shared secrets failures retry on GIT_INTERVAL.
 docker compose logs -f
 
 # List managed containers.

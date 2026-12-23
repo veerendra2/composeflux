@@ -76,8 +76,7 @@ func (r *Reconciler) getStackStates(ctx context.Context) (StackStateMap, error) 
 	for _, stack := range stacks {
 		containers, err := r.dClient.Ps(ctx, stack.Name)
 		if err != nil {
-			slog.Warn("Failed to list containers for stack", "stack_name", stack.Name, "error", err)
-			continue
+			return states, fmt.Errorf("failed to list containers for stack %s: %w", stack.Name, err)
 		}
 		managed := managedContainers(containers)
 		if len(managed) == 0 {

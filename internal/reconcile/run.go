@@ -3,7 +3,6 @@ package reconcile
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -12,9 +11,9 @@ import (
 
 // Run schedules Git, health, image-update, and prune reconciliation until cancellation.
 func (r *Reconciler) Run(ctx context.Context) error {
-	// Sync from Git during bootstrap
+	// Sync from Git during bootstrap; failures are logged so the loop can continue.
 	if err := r.GitSync(ctx, false); err != nil {
-		return fmt.Errorf("failed initial sync: %w", err)
+		slog.Error("Failed to run initial Git sync", "error", err)
 	}
 
 	gitTicker := time.NewTicker(r.gitInterval)

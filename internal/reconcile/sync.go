@@ -71,16 +71,19 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 
 	repoPath, stackRoot, err := r.sourceRoots()
 	if err != nil {
+		r.pendingGitSync = nil
 		return err
 	}
 	changedPaths := absoluteChanges(repoPath, pending.changes)
 
 	globalEnv, startupOrder, configFile, err := r.loadStackConfig(stackRoot)
 	if err != nil {
+		r.pendingGitSync = nil
 		return err
 	}
 	composeCfgs, err := discoverComposeStacks(stackRoot, globalEnv)
 	if err != nil {
+		r.pendingGitSync = nil
 		return err
 	}
 	warnMissingStartupOrder(stackRoot, startupOrder)
