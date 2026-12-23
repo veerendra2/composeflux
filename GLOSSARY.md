@@ -53,7 +53,7 @@ One execution of any ComposeFlux loop: **Git Sync**, health reconciliation, imag
 _Avoid_: Cycle, run
 
 **Git Sync**:
-The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** selected by **Change Impact**.
+The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** selected by **Change Impact**. Also written **Git sync**.
 
 **Force Sync**:
 `composeflux sync --force`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
