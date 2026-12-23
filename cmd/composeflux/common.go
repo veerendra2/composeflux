@@ -139,32 +139,13 @@ func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 }
 
 // Setup performs shared startup: logs version info, sets up signal handling,
-// and initializes all clients. Returns the reconciler, a context canceled on
-// OS shutdown signals, and a cleanup function that stops signal handling,
-// cancels the context, and closes clients.
+// and initializes all clients. Returns the reconciler, a context bound to
+// OS signals, and a cleanup function that cancels the context and closes clients.
 func (c *CommonConfig) Setup() (*reconcile.Reconciler, context.Context, func(), error) {
 	slog.Info("Version information", version.Info()...)
 	slog.Debug("Build context", version.BuildContext()...)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		select {
-		case sig := <-sigCh:
-			slog.Info("Received shutdown signal", "signal", sig.String())
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-
-	stop := func() {
-		signal.Stop(sigCh)
-		cancel()
-		<-done
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
 	rClient, clientCleanup, err := c.InitClients(ctx)
 	if err != nil {
