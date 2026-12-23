@@ -2,6 +2,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -60,7 +61,7 @@ jobs:
 
   docker-build:
     name: Build & Push Dev Image
-    if: contains(github.event.pull_request.labels.*.name, 'build')
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'build')
     needs: [golangci-lint, test]
     uses: ./.github/workflows/docker-build-push.yml
     permissions:
@@ -69,3 +70,15 @@ jobs:
     with:
       push: true
       tags: ghcr.io/${{ github.repository }}:dev
+
+  docker-build-main:
+    name: Build & Push Main Image
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [golangci-lint, test]
+    uses: ./.github/workflows/docker-build-push.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      push: true
+      tags: ghcr.io/${{ github.repository }}:main
