@@ -34,8 +34,9 @@ var _ = Describe("bitwardenClient", func() {
 				{Key: "UNASSIGNED", Value: "y"},
 			}}, nil)
 
-			result, err := client.FetchAll()
+			result, complete, err := client.FetchAll()
 			Expect(err).NotTo(HaveOccurred())
+			Expect(complete).To(BeTrue())
 			Expect(result).To(HaveLen(2))
 			Expect(*result["DB_PASSWORD"]).To(Equal("hunter2"))
 			Expect(*result["EMPTY"]).To(BeEmpty())
@@ -44,7 +45,8 @@ var _ = Describe("bitwardenClient", func() {
 		It("returns sync errors", func() {
 			secrets.EXPECT().Sync("org", nil).Return(nil, errors.New("unauthorized"))
 
-			_, err := client.FetchAll()
+			_, complete, err := client.FetchAll()
+			Expect(complete).To(BeFalse())
 			Expect(err).To(MatchError("unauthorized"))
 		})
 	})

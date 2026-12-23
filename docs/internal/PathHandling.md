@@ -80,5 +80,5 @@ to them are not currently detected.
 - A successful deployment does not prove that every external build input was rebuilt. When rebuilding is not selected,
   Compose can reuse an existing image.
 - A change to an environment file that supplies a `build.args` value deploys the stack without rebuilding its image,
-  unless the file is also inside a tracked build context. Force a rebuild with `composeflux sync` or a Compose source
-  change.
+  unless the file is also inside a tracked build context. Force a rebuild with `composeflux sync --force` or a Compose
+  source change.

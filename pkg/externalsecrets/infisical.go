@@ -64,10 +64,10 @@ func (c *infisicalClient) Get(key string) (string, error) {
 	return "", fmt.Errorf("secret %q not found in any configured path", key)
 }
 
-// FetchAll retrieves all secrets.
-func (c *infisicalClient) FetchAll() (map[string]*string, error) {
+// FetchAll retrieves all secrets. complete is false when any path fails while another succeeds.
+func (c *infisicalClient) FetchAll() (map[string]*string, bool, error) {
 	result := make(map[string]*string)
-	var hasSuccess bool
+	var hasSuccess, hasFailure bool
 
 	for _, path := range c.secretPaths {
 		listResult, err := c.infClient.Secrets().ListSecrets(infisical.ListSecretsOptions{
@@ -76,6 +76,7 @@ func (c *infisicalClient) FetchAll() (map[string]*string, error) {
 			SecretPath:  path,
 		})
 		if err != nil {
+			hasFailure = true
 			slog.Warn("Failed to fetch secrets from path", "path", path, "error", err)
 			continue
 		}
@@ -89,10 +90,10 @@ func (c *infisicalClient) FetchAll() (map[string]*string, error) {
 	}
 
 	if !hasSuccess {
-		return nil, fmt.Errorf("failed to fetch secrets from all configured paths")
+		return nil, false, fmt.Errorf("failed to fetch secrets from all configured paths")
 	}
 
-	return result, nil
+	return result, !hasFailure, nil
 }
 
 // Close releases provider resources; the Infisical SDK requires no explicit cleanup.

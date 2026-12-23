@@ -99,8 +99,55 @@ func loadProject(ctx context.Context, cfg dockercompose.ComposeConfig) (*types.P
 	return options.LoadProject(ctx)
 }
 
+// loadStack loads a fixture stack's Compose project without secrets.
+func (f *fixture) loadStack(name string) *types.Project {
+	cfg, err := buildComposeConfig(filepath.Join(f.stackRoot, name), nil)
+	Expect(err).NotTo(HaveOccurred())
+	project, err := loadProject(context.Background(), cfg)
+	Expect(err).NotTo(HaveOccurred())
+	return project
+}
+
+// projectDigest returns the desired configuration digest for a fixture stack.
+func (f *fixture) projectDigest(name string) string {
+	digest, err := configDigest(f.loadStack(name))
+	Expect(err).NotTo(HaveOccurred())
+	return digest
+}
+
+// projectDigestWithEnv returns the desired configuration digest for a fixture stack with environment values.
+func (f *fixture) projectDigestWithEnv(name string, env ...string) string {
+	cfg, err := buildComposeConfig(filepath.Join(f.stackRoot, name), env)
+	Expect(err).NotTo(HaveOccurred())
+	project, err := loadProject(context.Background(), cfg)
+	Expect(err).NotTo(HaveOccurred())
+	digest, err := configDigest(project)
+	Expect(err).NotTo(HaveOccurred())
+	return digest
+}
+
+// upToDate returns healthy managed containers matching every service of a fixture stack.
+func (f *fixture) upToDate(name string) []api.ContainerSummary {
+	project := f.loadStack(name)
+	digest, err := configDigest(project)
+	Expect(err).NotTo(HaveOccurred())
+	containers := make([]api.ContainerSummary, 0, len(project.Services))
+	for service := range project.Services {
+		containers = append(containers, managedContainer(service, digest))
+	}
+	return containers
+}
+
 func managed(state container.ContainerState, health container.HealthStatus) api.ContainerSummary {
-	return api.ContainerSummary{State: state, Health: health, Labels: map[string]string{LabelManaged: ValueTrue}}
+	return api.ContainerSummary{Service: "web", State: state, Health: health, Labels: map[string]string{LabelManaged: ValueTrue}}
+}
+
+func managedContainer(service, configHash string) api.ContainerSummary {
+	return api.ContainerSummary{
+		Service: service,
+		State:   StateRunning,
+		Labels:  map[string]string{LabelManaged: ValueTrue, LabelConfigHash: configHash},
+	}
 }
 
 func healthy() []api.ContainerSummary { return []api.ContainerSummary{managed(StateRunning, "")} }

@@ -75,6 +75,7 @@ type Reconciler struct {
 	reconcileMu      sync.Mutex
 	healthFailCounts map[string]int
 	pendingGitSync   *pendingGitSync
+	builtDigests     map[string]string
 }
 
 // New creates a reconciler from its configuration and integration clients.
@@ -97,5 +98,6 @@ func New(cfg Config, lClient encryptedsecrets.Client, rClient externalsecrets.Cl
 		dClient:   dClient,
 
 		healthFailCounts: make(map[string]int),
+		builtDigests:     make(map[string]string),
 	}, nil
 }

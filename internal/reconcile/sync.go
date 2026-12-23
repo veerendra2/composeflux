@@ -17,15 +17,22 @@ import (
 )
 
 type loadedStack struct {
-	project *types.Project
-	build   bool
-	reason  string
+	project     *types.Project
+	digest      string
+	build       bool
+	reason      string
+	builtDigest string
+}
+
+type retryStack struct {
+	rebuild     bool
+	builtDigest string
 }
 
 type pendingGitSync struct {
 	changes     map[string]gitrepo.ChangeAction
 	force       bool
-	retryStacks map[string]bool
+	retryStacks map[string]retryStack
 }
 
 type syncState struct {
@@ -37,7 +44,8 @@ type syncState struct {
 	sharedSecrets     map[string]*string
 	sharedSecretFiles []string
 	sharedSecretDir   string
-	retryStacks       map[string]bool
+	secretsComplete   bool
+	retryStacks       map[string]retryStack
 }
 
 // GitSync pulls changes from the Git repository and deploys stacks which are changed or new.
@@ -84,7 +92,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	sharedSecrets, sharedSecretFiles, err := r.loadSharedSecrets(stackRoot)
+	sharedSecrets, sharedSecretFiles, secretsComplete, err := r.loadSharedSecrets(stackRoot)
 	if err != nil {
 		return err
 	}
@@ -102,6 +110,7 @@ func (r *Reconciler) GitSync(ctx context.Context, force bool) error {
 		sharedSecrets:     sharedSecrets,
 		sharedSecretFiles: sharedSecretFiles,
 		sharedSecretDir:   sharedSecretDir,
+		secretsComplete:   secretsComplete,
 		retryStacks:       pending.retryStacks,
 	})
 	if err != nil {
@@ -142,6 +151,14 @@ func (r *Reconciler) hasPendingGitSync() bool {
 	return r.pendingGitSync != nil
 }
 
+// pendingRetryStacks returns retries remembered from the previous failed Git Sync.
+func (r *Reconciler) pendingRetryStacks() map[string]retryStack {
+	if r.pendingGitSync == nil {
+		return nil
+	}
+	return r.pendingGitSync.retryStacks
+}
+
 // selectStacks loads each source stack and selects those requiring deployment or rebuilding.
 func (r *Reconciler) selectStacks(
 	ctx context.Context,
@@ -179,14 +196,35 @@ func (r *Reconciler) selectStacks(
 			dependencies.isEncryptedSecret = r.encClient.IsSecretFile
 		}
 
+		digest, err := configDigest(loaded.project)
+		if err != nil {
+			loadFailures++
+			slog.Warn("Failed to compute stack config digest, skipping", "stack_name", loaded.project.Name, "error", err)
+			continue
+		}
+
 		stackInfo, exists := state.currentStacks[loaded.project.Name]
-		retryBuild, retry := state.retryStacks[loaded.project.Name]
+		buildsImages := projectBuildsImages(loaded.project)
+		r.seedBuiltDigest(stackInfo, loaded.project, state.retryStacks)
+		drifted := exists && stackInfo.Healthy && state.secretsComplete && stackDrifted(stackInfo, loaded.project, digest)
+		if drifted {
+			slog.Debug("Stack configuration drift detected", "stack_name", loaded.project.Name)
+		} else if !state.secretsComplete && exists && stackInfo.Healthy {
+			slog.Debug("External secret snapshot incomplete, skipping Drift detection", "stack_name", loaded.project.Name)
+		}
+		retryState, retry := state.retryStacks[loaded.project.Name]
+		retryBuild := retryState.rebuild
+		if retry && retryState.builtDigest != "" && buildsImages && digest != retryState.builtDigest {
+			retryBuild = true
+		}
 		impact := decideChangeImpact(stackState{
-			exists:     exists,
-			healthy:    stackInfo.Healthy,
-			retry:      retry,
-			retryBuild: retryBuild,
-			force:      state.force,
+			exists:       exists,
+			healthy:      stackInfo.Healthy,
+			retry:        retry,
+			retryBuild:   retryBuild,
+			force:        state.force,
+			drifted:      drifted,
+			buildsImages: buildsImages,
 		}, state.changedPaths, dependencies)
 		switch impact.reason {
 		case reasonRetry:
@@ -208,30 +246,49 @@ func (r *Reconciler) selectStacks(
 			)
 		}
 		if impact.deploy {
-			selected[loaded.project.Name] = loadedStack{project: loaded.project, build: impact.build, reason: impact.reason}
+			selected[loaded.project.Name] = loadedStack{
+				project:     loaded.project,
+				digest:      digest,
+				build:       impact.build,
+				reason:      impact.reason,
+				builtDigest: retryState.builtDigest,
+			}
 		}
 	}
 	return selected, loadFailures, nil
 }
 
 // deployStacks builds and deploys selected stacks, returning failed stacks for targeted retries.
-func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedStack, order []string) (map[string]bool, error) {
-	failedStacks := make(map[string]bool)
+func (r *Reconciler) deployStacks(ctx context.Context, stacks map[string]loadedStack, order []string) (map[string]retryStack, error) {
+	failedStacks := make(map[string]retryStack)
 	var deployErrors []error
 	for _, name := range order {
 		stack := stacks[name]
 		start := time.Now()
+		buildsImages := projectBuildsImages(stack.project)
+		builtDigest := stack.builtDigest
+		if builtDigest == "" {
+			builtDigest = r.builtDigest(name)
+		}
 		if stack.build {
 			if err := r.dClient.Build(ctx, stack.project); err != nil {
 				slog.Warn("Failed to build stack image, skipping deploy", "stack_name", name, "error", err)
-				failedStacks[name] = true
+				failedStacks[name] = retryStack{rebuild: true, builtDigest: builtDigest}
 				deployErrors = append(deployErrors, fmt.Errorf("failed to build stack %s: %w", name, err))
 				continue
 			}
+			if buildsImages {
+				r.recordBuiltDigest(name, stack.digest)
+				builtDigest = stack.digest
+			}
 		}
-		if err := r.Deploy(ctx, stack.project); err != nil {
+		deployDigest := stack.digest
+		if buildsImages && !stack.build {
+			deployDigest = deployedConfigDigest(stack.digest, builtDigest)
+		}
+		if err := r.deploy(ctx, stack.project, deployDigest); err != nil {
 			slog.Warn("Failed to deploy stack", "stack_name", name, "error", err)
-			failedStacks[name] = false
+			failedStacks[name] = retryStack{rebuild: false, builtDigest: builtDigest}
 			deployErrors = append(deployErrors, fmt.Errorf("failed to deploy stack %s: %w", name, err))
 			continue
 		}

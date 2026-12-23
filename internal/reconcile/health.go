@@ -39,7 +39,7 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 			return err
 		}
 
-		sharedSecrets, _, err := r.loadSharedSecrets(stackRoot)
+		sharedSecrets, _, _, err := r.loadSharedSecrets(stackRoot)
 		if err != nil {
 			return err
 		}
@@ -91,6 +91,8 @@ func (r *Reconciler) ReconcileHealth(ctx context.Context) error {
 				slog.Debug("Skipping suspended stack", "stack_name", loaded.project.Name)
 				continue
 			}
+
+			r.seedBuiltDigest(stackStatuses[stackName], loaded.project, r.pendingRetryStacks())
 
 			start := time.Now()
 			if err := r.Deploy(ctx, loaded.project); err != nil {

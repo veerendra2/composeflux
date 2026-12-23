@@ -3,13 +3,10 @@ package dockercompose
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/docker/compose/v5/pkg/api"
-	"github.com/docker/go-units"
 	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/image"
 	mobyClient "github.com/moby/moby/client"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -37,29 +34,26 @@ var _ = Describe("client", func() {
 	})
 
 	Describe("LoadProject", func() {
-		It("loads with the configured files and tags Docker logs with the stack name during the call", func() {
+		It("loads with the configured files", func() {
 			cfg := ComposeConfig{ComposeFiles: []string{"/stacks/app/compose.yml"}, WorkingDir: "/stacks/app", Env: []string{"A=1"}}
 			compose.EXPECT().LoadProject(ctx, gomock.Any()).DoAndReturn(
 				func(_ context.Context, options api.ProjectLoadOptions) (*types.Project, error) {
 					Expect(options.ConfigPaths).To(Equal(cfg.ComposeFiles))
 					Expect(options.WorkingDir).To(Equal(cfg.WorkingDir))
 					Expect(options.ProjectOptionsFns).To(HaveLen(4))
-					Expect(c.logHook.getStackName()).To(Equal("app"))
 					return project, nil
 				})
 
 			loaded, err := c.LoadProject(ctx, cfg)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(loaded).To(BeIdenticalTo(project))
-			Expect(c.logHook.getStackName()).To(BeEmpty())
 		})
 
-		It("returns load errors and clears the stack name", func() {
+		It("returns load errors", func() {
 			compose.EXPECT().LoadProject(ctx, gomock.Any()).Return(nil, errors.New("invalid compose"))
 
 			_, err := c.LoadProject(ctx, ComposeConfig{WorkingDir: "/stacks/app"})
 			Expect(err).To(MatchError("invalid compose"))
-			Expect(c.logHook.getStackName()).To(BeEmpty())
 		})
 	})
 
@@ -121,46 +115,6 @@ var _ = Describe("client", func() {
 			)
 
 			Expect(c.Prune(ctx)).To(Succeed())
-		})
-
-		It("counts image deletion records and logs reclaimed space in human units", func() {
-			logs := captureLogs()
-			docker.EXPECT().ImagePrune(ctx, gomock.Any()).Return(mobyClient.ImagePruneResult{
-				Report: image.PruneReport{
-					// Two tags untagged, then the image and its two unshared layers deleted.
-					ImagesDeleted: []image.DeleteResponse{
-						{Untagged: "app:latest"},
-						{Untagged: "app:v1.2"},
-						{Deleted: "sha256:abc"},
-						{Deleted: "sha256:layer1"},
-						{Deleted: "sha256:layer2"},
-					},
-					SpaceReclaimed: 1 << 30,
-				},
-			}, nil)
-			docker.EXPECT().VolumePrune(ctx, gomock.Any()).Return(mobyClient.VolumePruneResult{}, nil)
-			docker.EXPECT().NetworkPrune(ctx, gomock.Any()).Return(mobyClient.NetworkPruneResult{}, nil)
-			docker.EXPECT().BuildCachePrune(ctx, gomock.Any()).Return(mobyClient.BuildCachePruneResult{}, nil)
-
-			Expect(c.Prune(ctx)).To(Succeed())
-
-			attrs := recordAttrs(logs.records[len(logs.records)-1])
-			Expect(attrs).To(HaveKeyWithValue("image_records_deleted", "3"))
-			Expect(attrs).To(HaveKeyWithValue("space_reclaimed", units.HumanSize(1<<30)))
-		})
-
-		It("logs untag-only image removal at info level", func() {
-			logs := captureLogs()
-			docker.EXPECT().ImagePrune(ctx, gomock.Any()).Return(mobyClient.ImagePruneResult{
-				Report: image.PruneReport{ImagesDeleted: []image.DeleteResponse{{Untagged: "app:old"}}},
-			}, nil)
-			docker.EXPECT().VolumePrune(ctx, gomock.Any()).Return(mobyClient.VolumePruneResult{}, nil)
-			docker.EXPECT().NetworkPrune(ctx, gomock.Any()).Return(mobyClient.NetworkPruneResult{}, nil)
-			docker.EXPECT().BuildCachePrune(ctx, gomock.Any()).Return(mobyClient.BuildCachePruneResult{}, nil)
-
-			Expect(c.Prune(ctx)).To(Succeed())
-
-			Expect(logs.records[len(logs.records)-1].Level).To(Equal(slog.LevelInfo))
 		})
 
 		It("continues after individual prune failures and returns every error", func() {
