@@ -12,7 +12,7 @@ const appName = "composeflux"
 
 var cli struct {
 	Run   RunCmd   `cmd:"" default:"1" help:"Run ComposeFlux in daemon mode"`
-	Apply ApplyCmd `cmd:"" help:"Perform one-shot Git Sync and deploy changed stacks, then exit"`
+	Apply ApplyCmd `cmd:"" help:"Perform one-shot Git Sync and exit"`
 	Prune PruneCmd `cmd:"" help:"Perform one-shot Docker resource prune and exit"`
 
 	Log     slogger.Config   `embed:"" prefix:"log-" envprefix:"LOG_"`
