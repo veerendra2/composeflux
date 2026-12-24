@@ -16,7 +16,7 @@ ComposeFlux is a Go application implementing a GitOps reconciliation loop for Do
 ## Repository Layout
 
 ```
-cmd/composeflux/        # CLI subcommands (run, sync) setup via kong
+cmd/composeflux/        # CLI subcommands (run, apply, prune) setup via kong
 cmd/playground/         # Dev scratch area
 internal/reconcile/     # Core reconciliation loop, Git sync, health checks, prune logic
 pkg/dockercompose/      # Docker & Compose SDK wrapper

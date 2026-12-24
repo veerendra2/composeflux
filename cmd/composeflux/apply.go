@@ -29,7 +29,7 @@ func (a *ApplyCmd) Run() error {
 
 	slog.Debug("Starting one-shot apply")
 	if err := rClient.GitSync(applyCtx, a.Force); err != nil {
-		slog.Error("Apply failed", "error", err)
+		slog.Error("Failed to apply Git Sync", "error", err)
 		return err
 	}
 

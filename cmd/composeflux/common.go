@@ -147,14 +147,24 @@ func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 	return nil
 }
 
+// logVersionInfo logs the version information and build context.
+func logVersionInfo() {
+	slog.Info("Version information", version.Info()...)
+	slog.Debug("Build context", version.BuildContext()...)
+}
+
+// newSignalContext returns a context that is canceled on OS interrupt signals.
+func newSignalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
 // Setup performs shared startup: logs version info, sets up signal handling,
 // and initializes all clients. Returns the reconciler, a context bound to
 // OS signals, and a cleanup function that cancels the context and closes clients.
 func (c *CommonConfig) Setup() (*reconcile.Reconciler, context.Context, func(), error) {
-	slog.Info("Version information", version.Info()...)
-	slog.Debug("Build context", version.BuildContext()...)
+	logVersionInfo()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := newSignalContext()
 
 	rClient, clientCleanup, err := c.InitClients(ctx)
 	if err != nil {

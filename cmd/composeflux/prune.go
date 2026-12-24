@@ -3,23 +3,18 @@ package main
 import (
 	"context"
 	"log/slog"
-	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/veerendra2/composeflux/pkg/dockercompose"
-	"github.com/veerendra2/gopackages/version"
 )
 
 type PruneCmd struct{}
 
 // Run performs one Resource Prune and then exits.
 func (p *PruneCmd) Run() error {
-	slog.Info("Version information", version.Info()...)
-	slog.Debug("Build context", version.BuildContext()...)
+	logVersionInfo()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := newSignalContext()
 	defer stop()
 
 	dClient, err := newDockerClient(ctx, dockercompose.Config{})
@@ -32,7 +27,7 @@ func (p *PruneCmd) Run() error {
 
 	slog.Debug("Starting one-shot resource prune")
 	if err := dClient.Prune(pruneCtx); err != nil {
-		slog.Error("Resource prune failed", "error", err)
+		slog.Error("Failed to prune Docker resources", "error", err)
 		return err
 	}
 
