@@ -29,8 +29,8 @@ var validReconciler = reconcile.Config{StackPath: "stacks", ConfigFile: "stack.y
 
 var _ = DescribeTable("CommonConfig.Validate",
 	func(cfg CommonConfig, expectedError string) {
-		run, sync := &RunCmd{CommonConfig: cfg}, &SyncCmd{CommonConfig: cfg}
-		for _, err := range []error{cfg.Validate(), run.AfterApply(), sync.AfterApply()} {
+		run, apply := &RunCmd{CommonConfig: cfg}, &ApplyCmd{CommonConfig: cfg}
+		for _, err := range []error{cfg.Validate(), run.AfterApply(), apply.AfterApply()} {
 			if expectedError == "" {
 				Expect(err).NotTo(HaveOccurred())
 			} else {
@@ -198,6 +198,6 @@ var _ = Describe("client initialization", func() {
 		Expect(cleanup).To(BeNil())
 
 		Expect((&RunCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
-		Expect((&SyncCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
+		Expect((&ApplyCmd{CommonConfig: *cfg}).Run()).To(MatchError(ContainSubstring("requires Bitwarden or Infisical credentials")))
 	})
 })
