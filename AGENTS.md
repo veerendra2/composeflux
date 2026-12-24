@@ -54,7 +54,7 @@ Focused specs: `go test ./internal/reconcile -ginkgo.focus "GitSync"`.
 - Use Ginkgo v2 + Gomega (`DescribeTable` for input/output variations). Each tested package has one `suite_test.go` with `RunSpecs` and its `//go:generate` directives.
 - Mock interfaces with gomock. Regenerate with `go generate ./...`; never edit `mock_*_test.go` by hand.
 - Tests must be deterministic and independent (`GinkgoT().TempDir()`, `GinkgoT().Setenv`, `DeferCleanup`). Never require a Docker daemon, network, or real secret providers; use local Git repositories and `httptest`.
-- `pkg/gitrepo` and `cmd/composeflux` tests need `git` on `PATH`. `internal/reconcile` tests share the `fixture` in `helpers_test.go`.
+- `pkg/gitrepo` tests need `git` on `PATH`. `internal/reconcile` tests share the `fixture` in `helpers_test.go`.
 - Add or update focused tests for core reconciliation behavior. Skip tests for trivial logging, lifecycle, or CLI plumbing. Refactor production code only for testability when no test is otherwise possible, and ask first.
 
 ## Project Rules
