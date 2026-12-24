@@ -135,5 +135,5 @@ The script requires `age` and `vim`. It writes binary age files, which ComposeFl
 | A file is not loaded                          | The file is nested in a subdirectory, is not located next to a Compose file or stack root, or does not end in `.age`. |
 | A variable is empty in a container            | The service does not reference the variable in its Compose configuration.                                             |
 
-A decryption failure stops the current reconciliation pass. Fix the passphrase or the file, then wait for the next sync
-or run `composeflux sync`.
+A decryption failure stops the current reconciliation pass. Fix the passphrase or the file, then wait for the next
+**Git Sync** or run `composeflux apply`.

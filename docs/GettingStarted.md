@@ -132,8 +132,9 @@ list.
 
 ## Options
 
-Every option has an environment variable and a command-line flag, except `--force`, which is a `sync`-only flag with
-no environment variable. Other flags apply to both `run` and `sync`.
+Every option has an environment variable and a command-line flag, except `--force`, which is an `apply`-only flag with
+no environment variable. Other configuration flags apply to both `run` and `apply`; `prune` takes no configuration flags
+beyond the shared `--log-*` flags.
 
 ### Core
 
@@ -194,20 +195,25 @@ no environment variable. Other flags apply to both `run` and `sync`.
 
 ### Commands
 
-| Command                     | Description                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------------- |
-| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                 |
-| `composeflux sync`          | Performs one drift-based reconciliation, then exits.                                     |
-| `composeflux sync --force`  | Redeploys every non-suspended stack regardless of Drift or Git changes, then exits.      |
+| Command                     | Description                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                                       |
+| `composeflux apply`         | Performs one **Git Sync** pass, including **Stack Prune**, then exits.                                         |
+| `composeflux apply --force` | Performs a **Force Sync**: redeploys every non-suspended stack regardless of Drift or Git changes, then exits. |
+| `composeflux prune`         | Performs one **Resource Prune**, then exits.                                                                   |
 
-`composeflux sync` pulls Git, deploys stacks selected by **Change Impact** (including Drift), prunes removed stacks,
-and exits non-zero when the pass fails or a Stack build/deploy fails. Per-stack load failures warn and continue.
+`composeflux apply` performs one **Git Sync** pass: it pulls Git, deploys stacks selected by **Change Impact**
+(including Drift), runs **Stack Prune**, and exits non-zero when the pass fails or a Stack build/deploy fails. Per-stack
+load failures warn and continue. `composeflux apply --force` performs a **Force Sync**, redeploying every non-suspended
+stack regardless of **Change Impact**, then runs **Stack Prune**. `composeflux prune` performs one **Resource Prune** and
+exits; it runs even when `PRUNE_INTERVAL=0` and requires only Docker access.
 
-To run a one-shot sync against a running container:
+To run a one-shot command against a running container:
 
 ```bash
-docker exec composeflux /composeflux sync
-docker exec composeflux /composeflux sync --force   # redeploy every non-suspended stack
+docker exec composeflux /composeflux apply
+docker exec composeflux /composeflux apply --force   # redeploy every non-suspended stack
+docker exec composeflux /composeflux prune
 ```
 
 ComposeFlux validates the configuration before starting. `GIT_INTERVAL` must be greater than zero, health and prune
@@ -300,7 +306,7 @@ Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux sync` or startup/pending Git Sync. |
+| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux apply` or startup/pending Git Sync. |
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |
