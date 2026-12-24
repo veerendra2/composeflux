@@ -72,6 +72,6 @@ services:
       API_KEY: ${API_KEY}
 ```
 
-Keys that are not referenced are not passed to containers. After changing a secret in Bitwarden, run
-`composeflux sync` to detect the changed rendered configuration and apply it; `composeflux sync --force` redeploys every
-non-suspended stack regardless of Drift.
+Keys that are not referenced are not passed to containers. After changing a secret in Bitwarden, run `composeflux apply`
+to detect the changed rendered configuration and apply it; `composeflux apply --force` redeploys every non-suspended
+stack regardless of Drift.

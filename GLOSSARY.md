@@ -49,20 +49,23 @@ The Git credential used to reach the **Upstream Git Repository**, optionally fet
 ### Reconciliation
 
 **Reconciliation Pass**:
-One execution of any ComposeFlux loop: **Git Sync**, health reconciliation, image update, or prune.
+One execution of any ComposeFlux loop: **Git Sync**, health reconciliation, image update, or **Resource Prune**.
 _Avoid_: Cycle, run
 
 **Git Sync**:
 The **Reconciliation Pass** that pulls the **Upstream Git Repository** and deploys the **Stacks** selected by **Change Impact**. Also written **Git sync**.
 
+**Stack Prune**:
+The removal of managed **Stacks** absent from the **Stack Path**, at the end of a successful **Git Sync** pass.
+
+**Resource Prune**:
+The host-wide removal of unused Docker images, anonymous volumes, networks, and build cache; containers are not pruned.
+
 **Force Sync**:
-`composeflux sync --force`: a **Git Sync** that redeploys **Stacks** regardless of what changed.
+A forced one-shot apply that redeploys every non-suspended **Stack** regardless of **Change Impact**.
 
 **Change Impact**:
 Also called **Drift**. The decision whether a **Stack** must be deployed and whether it must be rebuilt: because it is new, unhealthy, retried or force-synced, its running configuration differs from Git, or a Git diff touches its dependency paths.
-
-**Prune**:
-The host-wide removal of unused Docker images, anonymous volumes, networks, and build cache; containers are not pruned.
 
 ### Secrets
 
