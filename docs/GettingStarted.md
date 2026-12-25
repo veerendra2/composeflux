@@ -132,20 +132,21 @@ list.
 
 ## Options
 
-Every option has an environment variable and a command-line flag, except `--force`, which is a `sync`-only flag with
-no environment variable. Other flags apply to both `run` and `sync`.
+Every option has an environment variable and a command-line flag, except `--force`, which is an `apply`-only flag with
+no environment variable. Other configuration flags apply to both `run` and `apply`; `prune` takes no configuration flags
+beyond the shared `--log-*` flags.
 
 ### Core
 
-| Environment variable        | Flag                      | Default     | Description                                                                                                                                |
-| --------------------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GIT_REPO_URL`              | `--repo-url`              | required    | SSH URL of the Git repository.                                                                                                             |
-| `STACK_PATH`                | `--stack-path`            | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                              |
-| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                        |
-| `GIT_INTERVAL`              | `--git-interval`          | `5m`        | Git polling interval. Must be greater than zero.                                                                                           |
-| `HEALTH_RECONCILE_INTERVAL` | `--health-interval`       | `0`         | Health reconciliation interval. `0` disables it.                                                                                           |
-| `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule` | empty       | Cron expression for image update checks. Empty disables it.                                                                                |
-| `PRUNE_INTERVAL`            | `--prune-interval`        | `24h`       | Host-wide Docker resource prune interval. `0` disables it. See [Resource pruning](Overview.md#resource-pruning) for scope.                 |
+| Environment variable        | Flag                      | Default     | Description                                                                                                                                                                        |
+| --------------------------- | ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GIT_REPO_URL`              | `--repo-url`              | required    | SSH URL of the Git repository.                                                                                                                                                     |
+| `STACK_PATH`                | `--stack-path`            | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                                                                      |
+| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                                                                |
+| `GIT_INTERVAL`              | `--git-interval`          | `5m`        | Git polling interval. Must be greater than zero.                                                                                                                                   |
+| `HEALTH_RECONCILE_INTERVAL` | `--health-interval`       | `0`         | Health reconciliation interval. `0` disables it.                                                                                                                                   |
+| `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule` | empty       | Cron expression for image update checks. Empty disables it.                                                                                                                        |
+| `PRUNE_INTERVAL`            | `--prune-interval`        | `24h`       | Host-wide Docker resource prune interval. `0` disables periodic pruning; `composeflux prune` still runs on demand. See [Resource pruning](Overview.md#resource-pruning) for scope. |
 
 ### Git
 
@@ -194,25 +195,33 @@ no environment variable. Other flags apply to both `run` and `sync`.
 
 ### Commands
 
-| Command                     | Description                                                                              |
-| --------------------------- | ---------------------------------------------------------------------------------------- |
-| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                 |
-| `composeflux sync`          | Performs one drift-based reconciliation, then exits.                                     |
-| `composeflux sync --force`  | Redeploys every non-suspended stack regardless of Drift or Git changes, then exits.      |
+| Command                     | Description                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `composeflux run`           | Daemon mode. Polls Git and reconciles continuously. This is the default.                                       |
+| `composeflux apply`         | Performs one **Git Sync** pass and a **Stack Prune** on success, then exits.                                   |
+| `composeflux apply --force` | Performs a **Force Sync**: redeploys every non-suspended stack regardless of Drift or Git changes, then exits. |
+| `composeflux prune`         | Performs one **Resource Prune**, then exits.                                                                   |
 
-`composeflux sync` pulls Git, deploys stacks selected by **Change Impact** (including Drift), prunes removed stacks,
-and exits non-zero when the pass fails or a Stack build/deploy fails. Per-stack load failures warn and continue.
+`composeflux apply` performs one **Git Sync** pass: it pulls Git, deploys stacks selected by **Change Impact**
+(including Drift), and exits non-zero when the pass fails or a Stack build/deploy fails; after a successful deploy pass
+it runs **Stack Prune**. Per-stack load failures warn and continue. `composeflux apply --force` performs a **Force
+Sync**, redeploying every non-suspended stack regardless of **Change Impact**, and runs **Stack Prune** on success.
+`composeflux prune` performs one **Resource Prune** and exits; it runs even when `PRUNE_INTERVAL=0` and requires only
+Docker access.
 
-To run a one-shot sync against a running container:
+To run a one-shot command against a running container:
 
 ```bash
-docker exec composeflux /composeflux sync
-docker exec composeflux /composeflux sync --force   # redeploy every non-suspended stack
+docker exec composeflux /composeflux apply
+docker exec composeflux /composeflux apply --force   # redeploy every non-suspended stack
+docker exec composeflux /composeflux prune
 ```
 
-ComposeFlux validates the configuration before starting. `GIT_INTERVAL` must be greater than zero, health and prune
-intervals must not be negative, and a non-empty `IMAGE_UPDATE_SCHEDULE` must be a valid cron expression. Invalid values
-stop startup.
+`composeflux run` and `composeflux apply` validate the configuration before starting. `GIT_INTERVAL` must be greater
+than zero, health and prune intervals must not be negative, a non-empty `IMAGE_UPDATE_SCHEDULE` must be a valid cron
+expression, `STACK_PATH` and `CONFIG_FILE` must be relative paths that stay inside the repository or stack path, and
+`GIT_DEPLOY_KEY_SECRET_REF` requires Bitwarden or Infisical credentials. Invalid values stop startup. `composeflux prune`
+takes no configuration flags beyond the shared `--log-*` flags, reads no configuration, and performs no validation.
 
 ## Full Compose example
 
@@ -300,7 +309,7 @@ Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux sync` or startup/pending Git Sync. |
+| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux apply` or startup/pending Git Sync. |
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |

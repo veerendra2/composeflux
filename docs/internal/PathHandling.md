@@ -75,10 +75,10 @@ to them are not currently detected.
   it.
 - A bind-mount source is interpreted by the Docker daemon and must exist on the Docker host.
 - Updating an external file does not cause a Git commit and therefore does not trigger GitSync.
-- A force sync, health reconciliation, or another tracked stack change may still deploy a project that references an
+- A **Force Sync**, health reconciliation, or another tracked stack change may still deploy a project that references an
   external dependency.
 - A successful deployment does not prove that every external build input was rebuilt. When rebuilding is not selected,
   Compose can reuse an existing image.
 - A change to an environment file that supplies a `build.args` value deploys the stack without rebuilding its image,
-  unless the file is also inside a tracked build context. Force a rebuild with `composeflux sync --force` or a Compose
+  unless the file is also inside a tracked build context. Force a rebuild with `composeflux apply --force` or a Compose
   source change.

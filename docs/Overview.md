@@ -9,7 +9,7 @@ ComposeFlux reconciles the Docker stacks located under a path (`STACK_PATH`) in 
 deploy key. It is standalone: there is no central management service, UI, or database. Managing stacks on a host
 therefore means running ComposeFlux on that host and pointing `STACK_PATH` at the directory that holds those stacks.
 
-On startup, when a Git update is detected every `GIT_INTERVAL`, on pending retries, and during `composeflux sync`,
+On startup, when a Git update is detected every `GIT_INTERVAL`, on pending retries, and during `composeflux apply`,
 ComposeFlux:
 
 1. Pulls the Git repository.
@@ -82,7 +82,7 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
     awaiting a retry. A pending retry remembers a digest built before a failed deploy and rebuilds when the desired
     digest changes; a retry that skipped `Build` keeps any previously known built digest, including one observed from
     containers, but when no built digest is known it does not rebuild on a desired-digest change. Run
-    `composeflux sync --force` to redeploy and rebuild every non-suspended stack regardless.
+    `composeflux apply --force` to redeploy and rebuild every non-suspended stack regardless.
 
 !!! warning "The project name must match the directory name"
 
@@ -141,7 +141,10 @@ running, the next invocation is skipped.
 
 ### Resource pruning
 
-`PRUNE_INTERVAL` defaults to `24h`. Set it to `0` to disable pruning.
+`PRUNE_INTERVAL` defaults to `24h`. Set it to `0` to disable periodic pruning.
+
+For an immediate **Resource Prune**, run `composeflux prune`. It runs even when `PRUNE_INTERVAL=0`, requires only Docker
+access, and uses the same scope as periodic pruning.
 
 !!! warning "Pruning applies to the whole Docker host"
 
@@ -155,7 +158,7 @@ running, the next invocation is skipped.
     - **Build cache:** all build cache.
     - **Containers:** not pruned.
 
-Pruning runs whether stacks are healthy, suspended, or stopped. A suspended stack does not block the pass.
+**Resource Prune** runs whether stacks are healthy, suspended, or stopped. A suspended stack does not block the pass.
 
 ## Secrets
 
@@ -187,8 +190,8 @@ See [Encrypted Secrets with Age](how-to-guides/AgeSecrets.md) for the full workf
     [Infisical](https://infisical.com/docs) are supported as external providers.
 
 One external provider can be configured at a time. Values are fetched whenever ComposeFlux reconciles a stack. After
-changing a secret in the provider, run `composeflux sync` to detect the changed rendered configuration and apply it;
-`composeflux sync --force` redeploys every non-suspended stack regardless of Drift.
+changing a secret in the provider, run `composeflux apply` to detect the changed rendered configuration and apply it;
+`composeflux apply --force` redeploys every non-suspended stack regardless of Drift.
 
 When Infisical reads only some of its configured paths (ADR 0006), ComposeFlux uses the values it received but treats
 the snapshot as incomplete. A Git Sync pass with an incomplete snapshot skips Drift-only deployments so healthy

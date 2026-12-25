@@ -73,22 +73,10 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 	}
 
 	// Create docker compose client
-	dClient, err := dockercompose.New(c.DockerCompose)
+	dClient, err := newDockerClient(ctx, c.DockerCompose)
 	if err != nil {
-		slog.Error("Failed to create docker compose client", "error", err)
 		return nil, cleanup, err
 	}
-
-	versionCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-
-	// Fetch docker compose version information
-	dockerVersion, err := dClient.Version(versionCtx)
-	if err != nil {
-		slog.Error("Failed to get docker compose version", "error", err)
-		return nil, cleanup, err
-	}
-	slog.Info("Docker version", dockerVersion...)
 
 	// Create reconciler
 	reconciler, err := reconcile.New(c.Reconciler, encClient, extClient, gClient, dClient)
@@ -103,6 +91,27 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 		"image_update_cron", c.Reconciler.ImageUpdateSchedule)
 
 	return reconciler, cleanup, nil
+}
+
+// newDockerClient creates the Docker Compose client and logs the Docker version.
+func newDockerClient(ctx context.Context, cfg dockercompose.Config) (dockercompose.Client, error) {
+	dClient, err := dockercompose.New(cfg)
+	if err != nil {
+		slog.Error("Failed to create docker compose client", "error", err)
+		return nil, err
+	}
+
+	versionCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	dockerVersion, err := dClient.Version(versionCtx)
+	if err != nil {
+		slog.Error("Failed to get docker compose version", "error", err)
+		return nil, err
+	}
+	slog.Info("Docker version", dockerVersion...)
+
+	return dClient, nil
 }
 
 // writeDeployKey fetches the configured SSH key and writes it with restricted permissions.
@@ -138,14 +147,24 @@ func (c *CommonConfig) writeDeployKey(client externalsecrets.Client) error {
 	return nil
 }
 
+// logVersionInfo logs the version information and build context.
+func logVersionInfo() {
+	slog.Info("Version information", version.Info()...)
+	slog.Debug("Build context", version.BuildContext()...)
+}
+
+// newSignalContext returns a context that is canceled on OS interrupt signals.
+func newSignalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
 // Setup performs shared startup: logs version info, sets up signal handling,
 // and initializes all clients. Returns the reconciler, a context bound to
 // OS signals, and a cleanup function that cancels the context and closes clients.
 func (c *CommonConfig) Setup() (*reconcile.Reconciler, context.Context, func(), error) {
-	slog.Info("Version information", version.Info()...)
-	slog.Debug("Build context", version.BuildContext()...)
+	logVersionInfo()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := newSignalContext()
 
 	rClient, clientCleanup, err := c.InitClients(ctx)
 	if err != nil {
