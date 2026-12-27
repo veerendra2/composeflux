@@ -1,0 +1,93 @@
+/* trailerkit runtime styles. Theme a video by overriding the --tk-* variables on .tk-stage. */
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0e0f13}
+.tk-stage{
+  --tk-ink:#1d1f27; --tk-paper:#fbfaf7; --tk-accent:#ffd43b; --tk-mark:rgba(255,212,0,.42);
+  --tk-pocket:rgba(251,250,247,.95); --tk-glow-1:#fffdf6; --tk-glow-2:rgba(255,226,140,.2);
+  --tk-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --tk-display:var(--tk-sans);
+  --tk-mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;
+  background:var(--tk-paper);color:var(--tk-ink);font-family:var(--tk-sans)}
+.tk-stage *{box-sizing:border-box}
+.tk-filters{position:fixed;width:0;height:0;opacity:0;pointer-events:none}
+
+/* layers: backdrop < world (camera) < hud (captions) < grain */
+.tk-bg{position:absolute;inset:-200px;pointer-events:none}
+.tk-bg i{position:absolute;border-radius:50%}
+.tk-bg .tk-l1{width:1500px;height:1500px;left:-300px;top:-500px;background:radial-gradient(circle,var(--tk-glow-1) 0%,transparent 65%)}
+.tk-bg .tk-l2{width:1300px;height:1300px;left:1000px;top:400px;background:radial-gradient(circle,var(--tk-glow-2) 0%,transparent 65%)}
+.tk-grain{position:absolute;inset:-64px;pointer-events:none;mix-blend-mode:multiply;z-index:90;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='256' height='256' filter='url(%23n)'/%3E%3C/svg%3E")}
+.tk-world{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;will-change:transform}
+.tk-hud{position:absolute;inset:0;pointer-events:none;z-index:40}
+
+/* cursor */
+.tk-cursor{position:absolute;left:0;top:0;width:36px;height:42px;z-index:60;opacity:0;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.tk-ripple{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(59,130,246,.35);opacity:0;z-index:59}
+
+/* captions: one line on the hud with a soft paper pocket behind it */
+.tk-caption{position:absolute;visibility:hidden;white-space:nowrap;font:500 84px/1.08 var(--tk-display);letter-spacing:-.02em;color:var(--tk-ink)}
+.tk-caption.sm{font-size:64px}.tk-caption.lg{font-size:104px}.tk-caption.xl{font-size:132px}
+.tk-caption.center{left:50%;transform:translateX(-50%)}
+.tk-pocket{position:absolute;inset:-34px -56px;background:var(--tk-pocket);border-radius:40px;filter:blur(22px);z-index:-1}
+.tk-wd{display:inline-block;white-space:nowrap}
+.tk-ch{display:inline-block;will-change:transform,opacity;opacity:0}
+
+/* dark products: add class "dark" to .tk-stage */
+.tk-stage.dark{--tk-ink:#e9e9ea;--tk-paper:#121214;--tk-pocket:rgba(18,18,20,.92);--tk-glow-1:rgba(255,255,255,.06);--tk-glow-2:rgba(255,255,255,.04)}
+.tk-stage.dark .tk-grain{mix-blend-mode:overlay}
+
+/* key caps: <div class="tk-keys"><span>Ctrl</span><span>R</span></div> */
+.tk-keys{position:absolute;display:flex;gap:16px;opacity:0;z-index:45}
+.tk-keys span{font:700 48px var(--tk-sans);padding:12px 28px;border-radius:16px;background:#fff;color:var(--tk-ink);
+  border:2px solid rgba(0,0,0,.14);border-bottom-width:7px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.tk-stage.dark .tk-keys span{background:#2a2a2d;color:#fff;border-color:#45454a}
+
+/* highlighter: animate --p from 0 to 1 */
+.tk-marker{--p:0;background-image:linear-gradient(var(--tk-mark),var(--tk-mark));background-repeat:no-repeat;
+  background-size:calc(var(--p)*100%) 100%;-webkit-box-decoration-break:slice;box-decoration-break:slice}
+
+/* transitions */
+.tk-wipe{position:absolute;left:-400px;top:-500px;width:3400px;height:1700px;background:var(--tk-accent);transform-origin:0 50%;
+  transform:rotate(-4deg) scaleX(0);z-index:50;border-radius:40px}
+.tk-flash{position:absolute;background:#fff;opacity:0;z-index:58;pointer-events:none}
+.tk-cover{position:absolute;inset:0;opacity:0;z-index:50}
+
+/* styles: create({ style }) adds tk-style-<name> to the stage */
+/* keynote: big, quiet type with tight tracking; product floats on plain paper */
+.tk-style-keynote .tk-caption{font-weight:600;letter-spacing:-.035em}
+.tk-style-keynote .tk-caption.lg{font-size:120px}.tk-style-keynote .tk-caption.xl{font-size:160px}
+.tk-style-keynote .tk-window,.tk-style-keynote .tk-browser,.tk-style-keynote .tk-terminal{border-radius:22px;box-shadow:0 60px 140px rgba(20,22,30,.18),0 0 0 1px rgba(20,22,30,.06)}
+.tk-style-keynote .tk-bg{opacity:.5}
+/* pitch: bold, left-aligned, slide-like, with an eyebrow label above the line */
+.tk-style-pitch .tk-caption{font-weight:700;letter-spacing:-.03em}
+.tk-eyebrow{display:block;margin-bottom:.35em;font:700 26px/1 var(--tk-sans);letter-spacing:.14em;text-transform:uppercase;color:var(--tk-accent)}
+.tk-style-pitch .tk-bg{display:none}
+/* hype: heavy, tight, often all caps; kinetic words stack in one spot */
+.tk-style-hype .tk-caption{font-weight:800;letter-spacing:-.045em}
+.tk-caption.caps{text-transform:uppercase}
+.tk-caption.plate{padding:.06em .28em .1em;border-radius:.14em;background:var(--tk-accent);color:#0f1012}
+.tk-kinetic .tk-kw{position:absolute;left:50%;top:0;white-space:nowrap}
+
+/* window frames */
+.tk-window,.tk-browser,.tk-terminal{position:absolute;border-radius:16px;overflow:hidden;background:#fff;
+  box-shadow:0 40px 90px rgba(20,22,30,.22),0 0 0 1px rgba(20,22,30,.08)}
+.tk-chrome{height:48px;display:flex;align-items:center;gap:9px;padding:0 18px;background:#f2f1ed;border-bottom:1px solid #e3e1db;
+  font:500 17px var(--tk-sans);color:#6b6a66;position:relative}
+.tk-chrome i{width:13px;height:13px;border-radius:50%;background:#dcd9d1;flex:none}
+.tk-chrome i:nth-child(1){background:#ff6159}.tk-chrome i:nth-child(2){background:#ffbd2e}.tk-chrome i:nth-child(3){background:#28c941}
+.tk-url,.tk-title{position:absolute;left:50%;transform:translateX(-50%)}
+.tk-url{min-width:40%;padding:7px 20px;border-radius:9px;background:#fff;border:1px solid #e3e1db;text-align:center;color:#55534e}
+.tk-terminal{background:#15161b;color:#e6e6e9;font:24px/1.6 var(--tk-mono)}
+.tk-terminal .tk-chrome{background:#1f2027;border-color:#2c2d35;color:#8f909a}
+.tk-term-body{height:calc(100% - 48px);padding:22px 28px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.tk-line{display:none;white-space:pre-wrap}
+.tk-prompt{color:#7ee787;margin-right:.6em}
+.tk-ok{color:#7ee787}.tk-dim{color:#8b8d98}.tk-warn{color:#f2cc60}.tk-err{color:#ff7b72}
+
+/* preview controls (?debug=1 or press H) */
+.tk-ui{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:none;align-items:center;gap:14px;padding:11px 18px;border-radius:16px;
+  background:rgba(14,16,22,.9);font:13px system-ui,sans-serif;color:#a0a6b4;z-index:999}
+.tk-ui.on{display:flex}
+.tk-ui button{background:#262a34;color:#fff;border:none;padding:8px 16px;border-radius:9px;font:inherit;cursor:pointer}
+.tk-ui input{width:340px}
+.tk-ui span{font-variant-numeric:tabular-nums;min-width:5.2ch;text-align:right}

@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ComposeFlux · GitOps for Docker Compose (launch video)</title>
+<!--
+  Made with trailerkit. Plan: storyboard.json in this folder.
+  Preview: open this file in a browser (?debug=1 adds a scrub bar, H toggles it).
+  Render:  npx @txyyxb/trailerkit render trailerkit/video.html --out trailerkit/out/video.mp4
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="runtime/trailerkit.css">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="runtime/trailerkit.js"></script>
+<style>
+/* 1. Theme: ComposeFlux slate, light ink, one blue accent */
+.tk-stage{
+  --tk-ink:#F4F7FB; --tk-paper:#1B2430; --tk-accent:#5B9BD5; --tk-mark:rgba(91,155,213,.30);
+  --tk-pocket:rgba(27,36,48,.94);
+  --tk-glow-1:rgba(91,155,213,.13); --tk-glow-2:rgba(91,155,213,.06);
+  --tk-sans:"Inter",system-ui,sans-serif;
+  --tk-display:"Inter",system-ui,sans-serif;
+  --tk-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+.tk-stage .tk-caption{font-weight:600;letter-spacing:-.03em;color:#F4F7FB}
+#c1,#c2,#c3,#c4,#c5{left:56px;top:44px}
+
+/* 2. Terminal */
+#term{left:40px;top:184px;width:640px;height:812px;z-index:2;background:#0D141C;border:1px solid rgba(244,247,251,.14);
+  border-radius:20px;box-shadow:0 44px 120px rgba(0,0,0,.4);font:500 20px/1.6 var(--tk-mono);color:#F4F7FB}
+#term .tk-chrome{height:48px;background:#0D141C;border-bottom:1px solid rgba(244,247,251,.08);color:rgba(244,247,251,.55);
+  font:400 19px var(--tk-mono)}
+#term .tk-chrome i{background:rgba(244,247,251,.22)}
+#term .tk-term-body{height:calc(100% - 48px);padding:22px 22px;justify-content:flex-start;overflow:hidden}
+#term .tk-line{white-space:pre}
+#term .tk-prompt{color:#5B9BD5;margin-right:.5em}
+#term .tk-ok{color:#A9CFF0}
+#term .tk-dim{color:rgba(244,247,251,.5)}
+.newhl{display:inline-block;padding:0 7px;margin:0 -2px;border-radius:6px;background:rgba(91,155,213,.30);
+  box-shadow:inset 0 0 0 1.5px rgba(91,155,213,.85);color:#F4F7FB}
+.newtag{color:#A9CFF0;font-family:var(--tk-sans);font-size:15px}
+.tree-hl{display:inline-block;padding:0 7px;margin:0 -2px;border-radius:6px}
+
+/* 3. Shared panel + server cards (beats 1–3) */
+.panel{position:absolute;background:#141C26;border:1px solid rgba(244,247,251,.14);border-radius:22px;
+  box-shadow:0 40px 100px rgba(0,0,0,.36);z-index:4}
+#git-box{left:960px;top:184px;width:640px;height:186px;padding:0 28px;display:flex;align-items:center;gap:20px;
+  border:1.5px solid rgba(91,155,213,.55);box-shadow:0 40px 100px rgba(0,0,0,.42);z-index:4}
+#git-box .gm{width:78px;height:78px;flex:none}
+.gitname{font:600 28px var(--tk-sans);letter-spacing:-.02em;white-space:nowrap}
+.gitsub{font:400 17px var(--tk-mono);color:rgba(244,247,251,.55);margin-top:4px}
+#commit-card{margin-left:auto;min-width:210px;padding:12px 14px;border-radius:12px;background:rgba(91,155,213,.10);
+  border:1px solid rgba(91,155,213,.35)}
+#commit-card .h{font:500 15px var(--tk-mono);color:#A9CFF0}
+#commit-card .m{font:500 18px var(--tk-sans);margin-top:4px}
+
+#srv1{left:700px;top:440px;width:570px;height:556px;padding:22px 26px}
+#srv2{left:1310px;top:440px;width:570px;height:556px;padding:22px 26px}
+.srvhead{display:flex;align-items:center;gap:10px;font:600 28px var(--tk-sans);letter-spacing:-.02em;color:#F4F7FB}
+.srvhead .host{width:28px;height:28px;stroke:rgba(244,247,251,.65);fill:none;stroke-width:2;stroke-linecap:round}
+.srvhead .tag{margin-left:auto;font:600 12px var(--tk-sans);letter-spacing:.1em;text-transform:uppercase;color:rgba(244,247,251,.42)}
+.srvcfg{margin-top:14px;padding:9px 13px;border-radius:10px;background:rgba(244,247,251,.04);border:1px solid rgba(244,247,251,.10);
+  font:400 18px var(--tk-mono);color:rgba(244,247,251,.62);white-space:nowrap}
+.srvcfg .val{display:inline-block;padding:1px 7px;border-radius:6px;background:rgba(91,155,213,.22);
+  box-shadow:inset 0 0 0 1.5px rgba(91,155,213,.65);color:#EAF3FB}
+.srvcf{margin-top:12px;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:12px;
+  background:rgba(91,155,213,.10);border:1.5px solid rgba(91,155,213,.48);font:600 22px var(--tk-sans)}
+.srvcf .cube{width:36px;height:36px;flex:none}
+.srvcf .s{font:400 14px var(--tk-mono);color:rgba(244,247,251,.55);margin-left:2px}
+.srvrows{margin-top:14px}
+.srvrow{height:64px;margin-top:10px;border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 15px;
+  background:rgba(244,247,251,.035);border:1.5px solid rgba(244,247,251,.12)}
+.srvrow .name{font:500 21px var(--tk-mono);color:rgba(244,247,251,.72)}
+.srvrow .sub{font:400 13px var(--tk-mono);color:rgba(244,247,251,.42);margin-left:4px}
+.srvrow.deployed{background:rgba(91,155,213,.15);border-color:rgba(91,155,213,.8)}
+.srvrow.deployed .name{color:#F4F7FB}
+.srvrow .dm{width:32px;height:24px;flex:none}
+.srvwait{margin-top:14px;font:400 14px var(--tk-mono);color:rgba(244,247,251,.4);padding-left:4px}
+#srv2-note{visibility:hidden}
+.pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font:600 14px var(--tk-sans);padding:6px 11px;
+  border-radius:999px;white-space:nowrap;color:#A9CFF0;background:rgba(91,155,213,.16);border:1px solid rgba(91,155,213,.4)}
+.pill i{width:7px;height:7px;border-radius:50%;background:#5B9BD5;display:inline-block}
+.pill.neutral{color:rgba(244,247,251,.55);background:rgba(244,247,251,.05);border-color:rgba(244,247,251,.16)}
+.pill.neutral i{background:rgba(244,247,251,.35)}
+
+/* 4. Connected lines (overlay on world) */
+.lines{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:5;pointer-events:none;overflow:visible}
+.route{fill:none;stroke:#5B9BD5;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.arrow{fill:#5B9BD5}
+.dot{fill:#5B9BD5}
+.svglabel{font:500 19px var(--tk-mono);fill:rgba(244,247,251,.88);letter-spacing:0}
+.svglabel.sub{font-size:15px;fill:rgba(244,247,251,.55)}
+.svglabel.accent{font-size:17px;letter-spacing:.06em;fill:#A9CFF0}
+.packet{position:absolute;z-index:7;padding:7px 12px;border-radius:10px;background:#1F2C3B;border:1px solid rgba(91,155,213,.7);
+  font:500 17px var(--tk-mono);color:#F4F7FB;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0}
+#packet-push{left:700px;top:282px}
+#packet-pull{left:1010px;top:388px}
+
+/* 5. Standalone server strips (beat 4) */
+.strip{position:absolute;left:960px;width:920px;height:170px;border-radius:18px;background:#141C26;border:1px solid rgba(244,247,251,.14);
+  box-shadow:0 30px 80px rgba(0,0,0,.34);z-index:4;padding:14px 20px;display:flex;gap:22px}
+#strip1{top:200px}
+#strip2{top:690px}
+.strip-main{flex:1;min-width:0}
+.strip-head{display:flex;align-items:center;gap:8px;font:600 22px var(--tk-sans);letter-spacing:-.02em}
+.strip-head .host{width:24px;height:24px;stroke:rgba(244,247,251,.65);fill:none;stroke-width:2;stroke-linecap:round}
+.strip-head .tag{margin-left:auto;font:600 11px var(--tk-sans);letter-spacing:.1em;text-transform:uppercase;color:rgba(244,247,251,.42)}
+.strip-cfg{margin-top:6px;font:400 15px var(--tk-mono);color:rgba(244,247,251,.62);white-space:nowrap}
+.strip-cfg .val{display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(91,155,213,.22);
+  box-shadow:inset 0 0 0 1.5px rgba(91,155,213,.65);color:#EAF3FB}
+.strip-cf{margin-top:6px;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:9px;
+  background:rgba(91,155,213,.10);border:1.5px solid rgba(91,155,213,.45);font:600 17px var(--tk-sans)}
+.strip-cf .cube{width:24px;height:24px;flex:none}
+.strip-cf .s{font:400 12px var(--tk-mono);color:rgba(244,247,251,.55)}
+.strip-cf .pill{margin-left:auto;font-size:12px;padding:4px 8px}
+.strip-stacks{width:360px;flex:none;display:flex;flex-direction:column;justify-content:center}
+.strip-lbl{font:600 11px var(--tk-sans);letter-spacing:.12em;text-transform:uppercase;color:rgba(244,247,251,.42);margin-bottom:3px}
+.strip-row{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:8px;
+  background:rgba(244,247,251,.035);border:1px solid rgba(244,247,251,.10);margin-top:4px}
+.strip-row .name{font:500 16px var(--tk-mono);color:rgba(244,247,251,.72)}
+.strip-row .sub{font:400 11px var(--tk-mono);color:rgba(244,247,251,.42);margin-left:4px}
+.strip-row .pill{margin-left:auto;font-size:12px;padding:4px 8px}
+.strip-row .dm{width:22px;height:17px;flex:none}
+.strip-row.deployed{background:rgba(91,155,213,.15);border-color:rgba(91,155,213,.8)}
+.strip-row.deployed .name{color:#F4F7FB}
+
+/* 6. Features frame (beat 5) — variant A: squished cards + accent strip */
+#features{position:absolute;inset:0;z-index:8}
+.a-grid{position:absolute;left:96px;top:170px;width:1728px;display:flex;flex-direction:column;gap:18px}
+.fcard{height:156px;background:rgba(244,247,251,.035);border:1px solid rgba(244,247,251,.12);border-radius:20px;
+  padding:0 34px;display:flex;align-items:center;gap:40px;position:relative;overflow:hidden}
+.fcard::before{content:"";position:absolute;left:0;top:0;width:4px;height:100%;background:linear-gradient(180deg,rgba(91,155,213,.95),rgba(91,155,213,0))}
+.fcard .idx{position:absolute;right:28px;top:16px;font:500 16px var(--tk-mono);color:rgba(91,155,213,.8)}
+.fcard .left{width:490px;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.fcard .chip{display:inline-flex;font:500 15px var(--tk-mono);padding:4px 10px;border-radius:999px;
+  color:#C9E2F7;background:rgba(91,155,213,.14);border:1px solid rgba(91,155,213,.4);letter-spacing:.02em}
+.fcard .nm{font:600 38px/1.1 var(--tk-sans);letter-spacing:-.025em}
+.fcard .ds{flex:1;font:400 24px/1.4 var(--tk-sans);color:rgba(244,247,251,.66)}
+.a-more{position:relative;height:132px;margin-top:18px;border-radius:20px;background:rgba(91,155,213,.11);
+  border:1.5px solid rgba(91,155,213,.55);display:flex;align-items:center;gap:20px;padding:0 34px 0 40px;
+  box-shadow:0 22px 60px rgba(0,0,0,.22),inset 0 0 0 1px rgba(91,155,213,.10)}
+.a-more::before{content:"";position:absolute;left:0;top:0;width:4px;height:100%;border-radius:20px 0 0 20px;
+  background:linear-gradient(180deg,#5B9BD5,rgba(91,155,213,.25))}
+.a-ic{width:50px;height:50px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  background:rgba(91,155,213,.24);border:1.5px solid rgba(91,155,213,.75);font:600 26px var(--tk-sans);color:#EAF3FB}
+.a-lbl{display:flex;align-items:center;gap:14px;font:600 32px/1.1 var(--tk-sans);letter-spacing:-.02em;color:#F4F7FB;white-space:nowrap}
+.a-pill{display:inline-flex;font:600 13px var(--tk-sans);letter-spacing:.12em;text-transform:uppercase;color:#DCEBF9;
+  padding:5px 11px;border-radius:999px;background:rgba(91,155,213,.28);border:1px solid rgba(91,155,213,.6)}
+.a-chips{margin-left:auto;display:flex;gap:16px}
+.a-chip{display:inline-flex;align-items:center;gap:10px;font:500 22px var(--tk-sans);color:#ECF5FC;white-space:nowrap;
+  padding:13px 20px;border-radius:999px;background:rgba(91,155,213,.18);border:1px solid rgba(91,155,213,.6)}
+.a-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#7FB4E3;display:inline-block}
+
+/* 7. End card (hud) */
+#end{position:absolute;inset:0;z-index:51;visibility:hidden;color:#F4F7FB}
+.endwrap{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.endwrap .row{display:flex;align-items:center;gap:34px}
+#endcube{width:126px;height:126px;border-radius:28px;flex:none;box-shadow:0 0 0 2px rgba(244,247,251,.14),0 26px 70px rgba(0,0,0,.38)}
+#endname{font:600 146px/1 var(--tk-display);letter-spacing:-.04em}
+#end .tg{margin-top:34px;font:500 58px/1.1 var(--tk-display);color:rgba(244,247,251,.88);letter-spacing:-.02em}
+#end .url{margin-top:26px;font:400 28px var(--tk-mono);color:rgba(244,247,251,.62)}
+.bgword{position:absolute;z-index:2;font-family:var(--tk-sans);font-weight:600;letter-spacing:-.02em;color:rgba(244,247,251,.13);white-space:nowrap}
+.bgword.b1{left:90px;top:68px;font-size:42px;color:rgba(244,247,251,.15)}
+.bgword.b2{left:760px;top:50px;font-size:32px}
+.bgword.b3{left:1450px;top:76px;font-size:34px;color:rgba(244,247,251,.14)}
+.bgword.b4{left:56px;top:286px;font-size:50px;color:rgba(244,247,251,.16)}
+.bgword.b5{left:64px;top:414px;font-size:56px;color:rgba(244,247,251,.12)}
+.bgword.b6{left:46px;top:566px;font-size:38px}
+.bgword.b7{left:84px;top:700px;font-size:36px;color:rgba(244,247,251,.14)}
+.bgword.b8{left:66px;top:868px;font-size:34px}
+.bgword.b9{left:1540px;top:292px;font-size:34px}
+.bgword.b10{left:1552px;top:464px;font-size:34px;color:rgba(244,247,251,.14)}
+.bgword.b11{left:1508px;top:612px;font-size:32px}
+.bgword.b12{left:1458px;top:792px;font-size:27px;color:rgba(244,247,251,.12)}
+.bgword.b13{left:300px;top:930px;font-size:30px;color:rgba(244,247,251,.14)}
+.bgword.b14{left:820px;top:955px;font-size:29px}
+.bgword.b15{left:1220px;top:930px;font-size:30px;color:rgba(244,247,251,.12)}
+</style>
+</head>
+<body>
+<div class="tk-stage dark">
+  <div class="tk-world">
+
+    <!-- SVG overlays: lines, arrows, labels -->
+    <svg class="lines" viewBox="0 0 1920 1080" aria-hidden="true">
+      <g id="g-flow">
+        <path id="push-line" class="route" d="M680 270 H942"/>
+        <polygon id="push-arrow" class="arrow" points="940,260 961,270 940,280" opacity="0"/>
+        <path id="pull1-line" class="route" d="M1100 370 V405 H985 V428"/>
+        <polygon id="pull1-arrow" class="arrow" points="976,426 985,440 994,426" opacity="0"/>
+        <path id="pull2-line" class="route" d="M1460 370 V405 H1595 V428"/>
+        <polygon id="pull2-arrow" class="arrow" points="1586,426 1595,440 1604,426" opacity="0"/>
+        <text id="lbl-push" class="svglabel" x="700" y="246" opacity="0">git push</text>
+        <text id="lbl-pull" class="svglabel" x="1186" y="392" opacity="0">git pull</text>
+        <text id="lbl-pull-sub" class="svglabel sub" x="1186" y="414" opacity="0">every 5m</text>
+      </g>
+      <g id="g-standalone">
+        <circle id="dot1" class="dot" cx="230" cy="334" r="5" opacity="0"/>
+        <path id="curve1" class="route" d="M230 334 C 680 334, 760 300, 944 300"/>
+        <polygon id="curve1-arrow" class="arrow" points="942,290 961,300 942,310" opacity="0"/>
+        <circle id="dot2" class="dot" cx="230" cy="494" r="5" opacity="0"/>
+        <path id="curve2" class="route" d="M230 494 C 680 494, 760 760, 944 760"/>
+        <polygon id="curve2-arrow" class="arrow" points="942,750 961,760 942,770" opacity="0"/>
+        <text id="lbl-s1" class="svglabel accent" x="770" y="276" opacity="0">STACK_PATH</text>
+        <text id="lbl-s2" class="svglabel accent" x="770" y="656" opacity="0">STACK_PATH</text>
+      </g>
+    </svg>
+
+    <!-- Terminal -->
+    <div class="tk-terminal" id="term" data-title="~/infra — zsh"><div class="tk-term-body"></div></div>
+
+    <!-- Git repository box -->
+    <div class="panel" id="git-box">
+      <svg class="gm" viewBox="0 0 64 64" aria-hidden="true">
+        <g transform="rotate(45 32 32)"><rect x="13" y="13" width="38" height="38" rx="7" fill="#F05032"/></g>
+        <g fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 43 V25"/><path d="M23 35 C23 29.5 27 26 33 26 H41"/>
+        </g>
+        <g fill="#FFFFFF"><circle cx="23" cy="45" r="3.6"/><circle cx="23" cy="23" r="3.6"/><circle cx="43" cy="26" r="3.6"/></g>
+      </svg>
+      <div><div class="gitname">Git repository</div><div class="gitsub">origin · main</div></div>
+      <div id="commit-card"><div class="h">7c1e2a4</div><div class="m">Add jellyfin stack</div></div>
+    </div>
+
+    <!-- home-01 big card (beats 1–3) -->
+    <div class="panel" id="srv1">
+      <div class="srvhead">
+        <svg class="host" viewBox="0 0 32 32" aria-hidden="true"><use href="#hostmark" style="color:rgba(244,247,251,.65)"/></svg>
+        home-01<span class="tag">Docker host</span>
+      </div>
+      <div class="srvcfg">STACK_PATH=<span class="val">stacks/home-01</span></div>
+      <div class="srvcf">
+        <svg class="cube" viewBox="0 0 64 64" aria-hidden="true"><use href="#cube"/></svg>
+        ComposeFlux<span class="s">git sync every 5m</span><span class="pill"><i></i>running</span>
+      </div>
+      <div class="srvrows">
+        <div class="srvrow"><span class="name">traefik</span><span class="pill neutral"><i></i><span id="traefik-run">running</span><span id="traefik-unch" style="display:none">unchanged</span></span></div>
+        <div class="srvrow"><span class="name">nextcloud</span><span class="pill neutral"><i></i><span id="nextcloud-run">running</span><span id="nextcloud-unch" style="display:none">unchanged</span></span></div>
+        <div class="srvrow deployed" id="row-jellyfin">
+          <svg class="dm" viewBox="0 0 96 72" aria-hidden="true"><use href="#dockermark"/></svg>
+          <span class="name">jellyfin</span><span class="sub">stacks/home-01/jellyfin</span>
+          <span class="pill"><i></i>deployed</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- home-02 big card (beats 1–3) -->
+    <div class="panel" id="srv2">
+      <div class="srvhead">
+        <svg class="host" viewBox="0 0 32 32" aria-hidden="true"><use href="#hostmark" style="color:rgba(244,247,251,.65)"/></svg>
+        home-02<span class="tag">Docker host</span>
+      </div>
+      <div class="srvcfg">STACK_PATH=<span class="val">stacks/home-02</span></div>
+      <div class="srvcf">
+        <svg class="cube" viewBox="0 0 64 64" aria-hidden="true"><use href="#cube"/></svg>
+        ComposeFlux<span class="s">git sync every 5m</span><span class="pill"><i></i>running</span>
+      </div>
+      <div class="srvrows">
+        <div class="srvrow"><span class="name">filebrowser</span><span class="pill neutral"><i></i><span id="filebrowser-run">running</span><span id="filebrowser-unch" style="display:none">unchanged</span></span></div>
+        <div class="srvrow"><span class="name">glance</span><span class="pill neutral"><i></i><span id="glance-run">running</span><span id="glance-unch" style="display:none">unchanged</span></span></div>
+        <div class="srvwait" id="srv2-note">no changes under stacks/home-02</div>
+      </div>
+    </div>
+
+    <!-- Standalone strips (beat 4) -->
+    <div class="strip" id="strip1">
+      <div class="strip-main">
+        <div class="strip-head"><svg class="host" viewBox="0 0 32 32" aria-hidden="true"><use href="#hostmark" style="color:rgba(244,247,251,.65)"/></svg>home-01<span class="tag">Docker host</span></div>
+        <div class="strip-cfg">STACK_PATH=<span class="val">stacks/home-01</span></div>
+        <div class="strip-cf"><svg class="cube" viewBox="0 0 64 64" aria-hidden="true"><use href="#cube"/></svg>ComposeFlux<span class="s">git sync every 5m</span><span class="pill"><i></i>running</span></div>
+      </div>
+      <div class="strip-stacks">
+        <span class="strip-lbl">Stacks</span>
+        <div class="strip-row"><span class="name">traefik</span><span class="pill neutral"><i></i>running</span></div>
+        <div class="strip-row"><span class="name">nextcloud</span><span class="pill neutral"><i></i>running</span></div>
+        <div class="strip-row deployed"><svg class="dm" viewBox="0 0 96 72" aria-hidden="true"><use href="#dockermark"/></svg><span class="name">jellyfin</span><span class="sub">stacks/home-01/jellyfin</span><span class="pill"><i></i>deployed</span></div>
+      </div>
+    </div>
+    <div class="strip" id="strip2">
+      <div class="strip-main">
+        <div class="strip-head"><svg class="host" viewBox="0 0 32 32" aria-hidden="true"><use href="#hostmark" style="color:rgba(244,247,251,.65)"/></svg>home-02<span class="tag">Docker host</span></div>
+        <div class="strip-cfg">STACK_PATH=<span class="val">stacks/home-02</span></div>
+        <div class="strip-cf"><svg class="cube" viewBox="0 0 64 64" aria-hidden="true"><use href="#cube"/></svg>ComposeFlux<span class="s">git sync every 5m</span><span class="pill"><i></i>running</span></div>
+      </div>
+      <div class="strip-stacks">
+        <span class="strip-lbl">Stacks</span>
+        <div class="strip-row"><span class="name">filebrowser</span><span class="pill neutral"><i></i>running</span></div>
+        <div class="strip-row"><span class="name">glance</span><span class="pill neutral"><i></i>running</span></div>
+      </div>
+    </div>
+
+    <!-- Feature rows (beat 5) -->
+    <div id="features">
+      <div class="a-grid">
+        <div class="fcard" id="f1">
+          <span class="idx">01</span>
+          <div class="left"><span class="chip">age encrypted · *.age</span><div class="nm">Encrypted secrets</div></div>
+          <div class="ds">Keep secrets in Git as age-encrypted *.age files, decrypted in memory at deploy time</div>
+        </div>
+        <div class="fcard" id="f2">
+          <span class="idx">02</span>
+          <div class="left"><span class="chip">Bitwarden · Infisical</span><div class="nm">External secrets</div></div>
+          <div class="ds">Inject secrets from Bitwarden Secrets Manager or Infisical at deploy time</div>
+        </div>
+        <div class="fcard" id="f3">
+          <span class="idx">03</span>
+          <div class="left"><span class="chip">cron schedule</span><div class="nm">Automatic image updates</div></div>
+          <div class="ds">Scheduled registry checks redeploy stacks when newer images are available</div>
+        </div>
+        <div class="a-more" id="fmore">
+          <span class="a-ic">→</span>
+          <span class="a-lbl">More features ahead <span class="a-pill">upcoming</span></span>
+          <span class="a-chips">
+            <span class="a-chip">Docker Swarm support</span>
+            <span class="a-chip">More external secrets providers</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating commit chips -->
+    <div class="packet" id="packet-push">7c1e2a4</div>
+    <div class="packet" id="packet-pull">7c1e2a4</div>
+  </div>
+
+  <div class="tk-hud">
+    <div class="tk-caption sm" id="c1"><span class="txt">Deploy from Git, not SSH</span></div>
+    <div class="tk-caption sm" id="c2"><span class="txt">Commit and push</span></div>
+    <div class="tk-caption sm" id="c3"><span class="txt">Only the new stack deploys</span></div>
+    <div class="tk-caption sm" id="c4"><span class="txt">One ComposeFlux per server</span></div>
+    <div class="tk-caption sm" id="c5"><span class="txt">Highlighted features</span></div>
+
+    <div id="end">
+      <span class="bgword b1">GitOps driven</span>
+      <span class="bgword b2">Lightweight and headless</span>
+      <span class="bgword b3">Pure Go implementation</span>
+      <span class="bgword b4">No database</span>
+      <span class="bgword b5">No UI</span>
+      <span class="bgword b6">No control plane</span>
+      <span class="bgword b7">Single container</span>
+      <span class="bgword b8">Startup order</span>
+      <span class="bgword b9">Change detection</span>
+      <span class="bgword b10">Ansible Galaxy role</span>
+      <span class="bgword b11">Flexible configuration</span>
+      <span class="bgword b12">Shared environment variables</span>
+      <span class="bgword b13">Encrypted secrets</span>
+      <span class="bgword b14">External secrets</span>
+      <span class="bgword b15">Automatic image updates</span>
+      <div class="endwrap">
+        <div class="row">
+          <svg id="endcube" viewBox="0 0 64 64" aria-hidden="true"><use href="#cube"/></svg>
+          <div id="endname"><span class="txt">ComposeFlux</span></div>
+        </div>
+        <div class="tg" id="endtag"><span class="txt">GitOps for Docker Compose</span></div>
+        <div class="url" id="endurl">github.com/veerendra2/composeflux</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Inline SVG symbol defs -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="cube" viewBox="0 0 64 64">
+      <rect width="64" height="64" rx="14" fill="#1b2430"/>
+      <polygon points="32,16 44,23 32,30 20,23" fill="#5b9bd5"/>
+      <polygon points="20,23 32,30 32,44 20,37" fill="#1f5fa8"/>
+      <polygon points="44,23 44,37 32,44 32,30" fill="#17497f"/>
+    </symbol>
+    <symbol id="dockermark" viewBox="0 0 96 72">
+      <g fill="#2496ED">
+        <rect x="25" y="32" width="15" height="12" rx="2"/>
+        <rect x="43" y="32" width="15" height="12" rx="2"/>
+        <rect x="61" y="32" width="15" height="12" rx="2"/>
+        <rect x="34" y="17" width="15" height="12" rx="2"/>
+        <rect x="52" y="17" width="15" height="12" rx="2"/>
+        <rect x="43" y="2" width="15" height="12" rx="2"/>
+        <path d="M7 48 H89 C87 59 76 68 61 68 H38 C24 68 12 59 7 48 Z"/>
+        <path d="M7 48 C3 44 0 38 1 31 C7 35 11 40 14 46 Z"/>
+      </g>
+    </symbol>
+    <symbol id="hostmark" viewBox="0 0 32 32">
+      <rect x="4" y="5" width="24" height="9" rx="2.5"/>
+      <rect x="4" y="18" width="24" height="9" rx="2.5"/>
+      <circle cx="9" cy="9.5" r="1.4" fill="currentColor" stroke="none"/>
+      <circle cx="9" cy="22.5" r="1.4" fill="currentColor" stroke="none"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script>
+const reel = Trailerkit.create({
+  style: 'classic',
+  duration: 30,
+  score: { bpm: 96, key: 'D', genre: 'pop', sections: [
+    { at: 0, mood: 'tense' },
+    { at: 5, mood: 'lift' },
+    { at: 25, mood: 'resolve' },
+  ] },
+});
+const { tl, sfx, camera, caption, title, appear, pop, draw, terminal, wipe, rect } = reel;
+reel.backdrop();
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+
+reel.start(() => {
+  /* ============================================================
+     Frames are already laid out; build terminal content first
+     ============================================================ */
+  const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+
+  camera.set({ x: 960, y: 540 }, { zoom: 1.008 });
+
+  /* ================= Beat 1 · 0–5 · Deploy from Git, not SSH ================= */
+  appear('#term', 0.0, { y: 20, scale: 0.995, dur: 0.45, sound: 'whoosh' });
+  appear('#git-box', 0.15, { y: 26, scale: 0.98, dur: 0.55 });
+  appear('#srv1', 0.25, { y: 30, scale: 0.98, dur: 0.6 });
+  appear('#srv2', 0.35, { y: 30, scale: 0.98, dur: 0.6 });
+
+  const term = terminal('#term');
+  term.cmd(0.45, 'tree stacks', { prompt: '~/infra $', dur: 0.55 });
+  term.out(1.1, [
+    'stacks/',
+    '├── <span id="tree-home01" class="tree-hl">home-01/</span>',
+    '│   ├── nextcloud/',
+    '│   ├── traefik/',
+    '│   └── <span class="newhl">jellyfin/</span>        <span class="newtag">← new</span>',
+    '│       └── compose.yml',
+    '└── <span id="tree-home02" class="tree-hl">home-02/</span>',
+    '    ├── filebrowser/',
+    '    └── glance/',
+    '&nbsp;',
+  ], { stagger: 0.07, sound: true });
+
+  caption('#c1', 0.1, 4.65);
+  camera.move(0.3, 4.2, { x: 960, y: 540 }, { zoom: 1.014, ease: 'sine.inOut' });
+
+  /* ================= Beat 2 · 5–10 · Commit and push ================= */
+  caption('#c2', 5.2, 9.65);
+  camera.move(4.9, 0.9, { x: 960, y: 542 }, { zoom: 1.018 });
+  term.cmd(5.3, 'git add jellyfin', { prompt: '~/infra $', dur: 0.5 });
+  term.cmd(6.05, 'git commit -m "Add jellyfin stack"', { prompt: '~/infra $', dur: 0.95 });
+  term.out(7.08, ['<span class="tk-dim">[main 7c1e2a4] Add jellyfin stack</span>']);
+  term.cmd(7.55, 'git push', { prompt: '~/infra $', dur: 0.4 });
+  term.out(8.05, [
+    '<span class="tk-dim">To git.example:infra/stacks.git</span>',
+    '   3b9d0f1..7c1e2a4  <span class="tk-ok">main -&gt; main</span>',
+  ], { stagger: 0.14 });
+
+  camera.move(7.35, 0.9, { x: 960, y: 540 }, { zoom: 1.015 });
+
+  draw('#push-line', 8.45, 0.7);
+  tl.fromTo('#push-arrow', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 9.1);
+  tl.fromTo('#lbl-push', { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, 8.45);
+  sfx('fly', 8.45, { dur: 0.7 });
+  tl.to('#packet-push', { opacity: 1, duration: 0.15 }, 8.45);
+  tl.to('#packet-push', { x: 198, duration: 0.7, ease: 'power1.inOut' }, 8.45);
+  tl.to('#packet-push', { opacity: 0, duration: 0.2 }, 9.1);
+  appear('#commit-card', 9.0, { y: 12, scale: 0.96, dur: 0.4 });
+  sfx('pop', 9.02, { soft: true });
+
+  /* ================= Beat 3 · 10–15 · Only the new stack deploys ================= */
+  caption('#c3', 10.2, 14.65);
+  camera.move(10.1, 0.9, { x: 960, y: 542 }, { zoom: 1.018 });
+  draw('#pull1-line', 10.3, 0.7);
+  tl.fromTo('#lbl-pull', { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, 10.3);
+  tl.fromTo('#lbl-pull-sub', { opacity: 0 }, { opacity: 1, duration: 0.3, immediateRender: false }, 10.3);
+  tl.fromTo('#pull1-arrow', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 10.95);
+  draw('#pull2-line', 10.55, 0.7);
+  tl.fromTo('#pull2-arrow', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 11.2);
+  sfx('fly', 10.3, { dur: 0.7 });
+  sfx('fly', 10.55, { dur: 0.7 });
+  tl.to('#packet-pull', { opacity: 1, duration: 0.18 }, 10.95);
+  tl.to('#packet-pull', { opacity: 0, duration: 0.25 }, 12.9);
+
+  // pills: running -> unchanged on both hosts
+  tl.set('#traefik-run', { display: 'none' }, 10.45); tl.set('#traefik-unch', { display: 'inline' }, 10.45);
+  tl.set('#nextcloud-run', { display: 'none' }, 10.45); tl.set('#nextcloud-unch', { display: 'inline' }, 10.45);
+  tl.set('#filebrowser-run', { display: 'none' }, 10.65); tl.set('#filebrowser-unch', { display: 'inline' }, 10.65);
+  tl.set('#glance-run', { display: 'none' }, 10.65); tl.set('#glance-unch', { display: 'inline' }, 10.65);
+
+  camera.move(11.35, 0.85, { x: 960, y: 548 }, { zoom: 1.02 });
+  appear('#row-jellyfin', 11.55, { y: 24, scale: 0.98, dur: 0.55, sound: 'rise' });
+  tl.fromTo('#srv2-note', { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, 11.85);
+  camera.move(12.8, 0.9, { x: 960, y: 540 }, { zoom: 1.012 });
+
+  /* ================= Beat 4 · 15–20 · One ComposeFlux per server ================= */
+  caption('#c4', 15.2, 19.65);
+  camera.move(14.9, 0.9, { x: 960, y: 540 }, { zoom: 1.012 });
+
+  // hide git commands in the terminal, shrink it, highlight the two stack paths
+  const tlines = $$('#term .tk-line');
+  tl.to(tlines.slice(10), { opacity: 0, duration: 0.25 }, 14.82);
+  tl.set(tlines.slice(10), { display: 'none' }, 15.12);
+  tl.to('#term', { height: 452, duration: 0.55, ease: 'power2.inOut' }, 15.02);
+  tl.to(['#tree-home01', '#tree-home02'], {
+    backgroundColor: 'rgba(91,155,213,.22)', boxShadow: 'inset 0 0 0 1.5px rgba(91,155,213,.65)',
+    duration: 0.45, ease: 'power2.out',
+  }, 15.2);
+
+  // fade the first layout
+  tl.to('#git-box', { autoAlpha: 0, y: -16, duration: 0.32, ease: 'power2.in' }, 15.0);
+  tl.to(['#srv1', '#srv2'], { autoAlpha: 0, y: 18, duration: 0.32, ease: 'power2.in' }, 15.0);
+  tl.to(['#g-flow', '#packet-pull'], { autoAlpha: 0, duration: 0.28, ease: 'power2.in' }, 15.0);
+
+  // strips + curved STACK_PATH lines
+  appear('#strip1', 15.25, { y: 26, scale: 0.98, dur: 0.65, sound: 'whoosh' });
+  appear('#strip2', 15.4, { y: 26, scale: 0.98, dur: 0.65 });
+  draw('#curve1', 15.7, 0.95);
+  tl.fromTo('#dot1', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 15.55);
+  tl.fromTo('#curve1-arrow', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 16.55);
+  tl.fromTo('#lbl-s1', { opacity: 0 }, { opacity: 1, duration: 0.35, immediateRender: false }, 16.55);
+  sfx('fly', 15.7, { dur: 0.95 });
+  draw('#curve2', 16.0, 0.95);
+  tl.fromTo('#dot2', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 15.85);
+  tl.fromTo('#curve2-arrow', { opacity: 0 }, { opacity: 1, duration: 0.2, immediateRender: false }, 16.85);
+  tl.fromTo('#lbl-s2', { opacity: 0 }, { opacity: 1, duration: 0.35, immediateRender: false }, 16.85);
+  sfx('fly', 16.0, { dur: 0.95 });
+  camera.move(15.3, 1.2, { x: 960, y: 540 }, { zoom: 1.016, ease: 'sine.inOut' });
+
+  /* ================= Beat 5 · 20–25 · Highlighted features ================= */
+  caption('#c5', 20.2, 24.65);
+  tl.to(['#term', '#strip1', '#strip2', '#g-standalone'], { autoAlpha: 0, y: -24, duration: 0.35, ease: 'power2.in' }, 19.6);
+
+  camera.move(19.95, 0.9, { x: 960, y: 540 }, { zoom: 1.004 });
+  appear('#f1', 20.0, { y: 30, scale: 0.98, dur: 0.55, sound: 'whoosh' });
+  appear('#f2', 20.3, { y: 30, scale: 0.98, dur: 0.55 });
+  appear('#f3', 20.6, { y: 30, scale: 0.98, dur: 0.55 });
+  appear('#fmore', 21.35, { y: 24, scale: 0.98, dur: 0.6 });
+  sfx('pop', 21.4, { soft: true });
+  camera.move(20.8, 4.0, { x: 960, y: 542 }, { zoom: 1.014, ease: 'sine.inOut' });
+
+  /* ================= End card · 25–30 ================= */
+  tl.to('.tk-world', { autoAlpha: 0, duration: 0.45, ease: 'power2.inOut' }, 24.65);
+  sfx('whoosh', 24.65, { dur: 0.5 });
+  camera.reset(24.7, 0.9);
+
+  tl.set('#end', { visibility: 'visible' }, 25.05);
+  tl.fromTo('#endcube', { autoAlpha: 0, scale: 0.7 }, { autoAlpha: 1, scale: 1, duration: 0.45, ease: 'back.out(1.5)', immediateRender: false }, 25.1);
+  title('#endname', 25.15, { dur: 0.7 });
+  title('#endtag', 25.75, { enter: 'words' });
+  appear('#endurl', 26.35, { y: 14, scale: 1, dur: 0.45 });
+  sfx('chime', 25.18);
+
+  // faint feature words: fade in and drift slightly toward the viewer (parallax)
+  const words = $$('#end .bgword');
+  words.forEach((w, i) => {
+    const cx = w.offsetLeft + w.offsetWidth / 2;
+    const cy = w.offsetTop + w.offsetHeight / 2;
+    const vx = (cx - 960) / 960;
+    const vy = (cy - 540) / 540;
+    const depth = 0.75 + (i % 5) * 0.1;
+    gsap.set(w, { autoAlpha: 0 });
+    tl.to(w, { autoAlpha: 1, duration: 0.9, ease: 'power2.out' }, 25.3 + (i % 4) * 0.05);
+    tl.fromTo(w, { x: 0, y: 0, scale: 1 }, {
+      x: +(vx * 34 * depth).toFixed(1), y: +(vy * 22 * depth).toFixed(1), scale: +(1 + 0.075 * depth).toFixed(3),
+      duration: 4.3, ease: 'none', immediateRender: false,
+    }, 25.4 + (i % 3) * 0.06);
+  });
+});
+</script>
+</body>
+</html>

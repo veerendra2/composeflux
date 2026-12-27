@@ -30,6 +30,12 @@
 ComposeFlux automates Docker Compose deployments using GitOps principles. It watches a Git repository, detects changes,
 and deploys the affected Docker stacks without manual intervention.
 
+<video src="https://github.com/user-attachments/assets/44afe77c-f643-4587-a38d-7ae835d1e0c4" controls muted playsinline width="100%">
+
+https://github.com/user-attachments/assets/44afe77c-f643-4587-a38d-7ae835d1e0c4
+
+</video>
+
 ---
 
 ## Features
