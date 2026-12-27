@@ -39,4 +39,8 @@ docs/superpowers/
 dist
 .codegraph
 site
-trailerkit
+.DS_Store
+trailerkit/out/
+trailerkit/prototype-*
+trailerkit/01-*
+trailerkit/02-*

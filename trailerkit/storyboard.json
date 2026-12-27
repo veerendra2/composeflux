@@ -1,0 +1,89 @@
+{
+  "style": "classic",
+  "product": {
+    "name": "ComposeFlux",
+    "promise": "Deploy Docker Compose stacks from Git on your own server",
+    "audience": "People running Docker Compose stacks on their own servers",
+    "surface": "cli",
+    "evidence": [
+      "README.md — Features ('Single container, no UI, no database, no control plane')",
+      "docs/Overview.md — Introduction, Stack Path, Stacks, Change Impact",
+      "docs/GettingStarted.md — Quick start, Deploy with Ansible (veerendra2.composeflux_deploy)",
+      "docs/assets/composeflux-overview.png — Standalone ComposeFlux: one instance per server",
+      "docs/how-to-guides/AgeSecrets.md — Encrypted secrets",
+      "GitHub issues #71 (Docker Swarm) and #101 (OpenBao) — open roadmap items, not yet shipped"
+    ]
+  },
+  "brand": {
+    "ink": "#F4F7FB",
+    "paper": "#1B2430",
+    "accent": "#5B9BD5",
+    "display": "Inter",
+    "ui": "JetBrains Mono",
+    "logo": "docs/assets/favicon.svg"
+  },
+  "format": {
+    "width": 1920,
+    "height": 1080,
+    "duration": 30
+  },
+  "music": {
+    "mode": "generate",
+    "genre": "pop",
+    "bpm": 96,
+    "key": "D"
+  },
+  "beats": [
+    {
+      "at": 0,
+      "end": 5,
+      "role": "hook",
+      "mood": "tense",
+      "caption": "Deploy from Git, not SSH",
+      "shows": "Dark stage opens on the terminal at ~/infra. Type 'tree stacks'; output lists home-01 with nextcloud, traefik and the new jellyfin stack marked '← new', and home-02 with filebrowser and glance. On the right, home-01 and home-02 run ComposeFlux; neither host has jellyfin yet. Hold on the tree output."
+    },
+    {
+      "at": 5,
+      "end": 10,
+      "role": "moment",
+      "mood": "lift",
+      "caption": "Commit and push",
+      "camera": "Ease gently to 1.02× on the terminal while the commands type, then settle as the push line lands.",
+      "shows": "Type 'git add jellyfin', 'git commit -m \"Add jellyfin stack\"' and 'git push'; the output confirms main -> main. Pause after each command. The push line draws from the terminal to the Git repository box and the 7c1e2a4 commit chip appears. Self-hosted git.example remote, sample repo."
+    },
+    {
+      "at": 10,
+      "end": 15,
+      "role": "moment",
+      "mood": "lift",
+      "caption": "Only the new stack deploys",
+      "camera": "Hold near 1.02× on the full layout, easing slightly as jellyfin lands on home-01, then settle.",
+      "shows": "Both ComposeFlux instances poll Git every 5m GIT_INTERVAL: pull lines draw from the Git repository box to home-01 and home-02. home-01 redeploys only jellyfin (deployed row with Docker mark); traefik and nextcloud stay unchanged. home-02 shows 'no changes under stacks/home-02'."
+    },
+    {
+      "at": 15,
+      "end": 20,
+      "role": "moment",
+      "mood": "lift",
+      "caption": "One ComposeFlux per server",
+      "camera": "Ease to 1.016× as the two curved lines draw from the tree rows to their servers.",
+      "shows": "Transition to the standalone view: the terminal shows only 'tree stacks'. Curved lines draw from the highlighted home-01/ and home-02/ rows to the home-01 and home-02 server cards, each tagged STACK_PATH and each running its own ComposeFlux. Hold both lines and cards."
+    },
+    {
+      "at": 20,
+      "end": 25,
+      "role": "proof",
+      "mood": "lift",
+      "caption": "Highlighted features",
+      "camera": "Drift slightly down the feature rows at 1.01×, settling on the More features ahead strip.",
+      "shows": "Three feature rows enter in turn: Encrypted secrets (age-encrypted *.age files in Git, decrypted in memory at deploy time), External secrets (Bitwarden Secrets Manager or Infisical at deploy time), Automatic image updates (scheduled registry checks redeploy stacks when newer images are available). Below them an accent-tinted 'More features ahead' strip with an UPCOMING pill enters with 'Docker Swarm support' and 'More external secrets providers' — labelled as upcoming, not shipped."
+    },
+    {
+      "at": 25,
+      "end": 30,
+      "role": "end",
+      "mood": "resolve",
+      "shows": "End card: ComposeFlux cube and wordmark, then 'GitOps for Docker Compose' and github.com/veerendra2/composeflux. Faint background words list GitOps driven, Change detection, Lightweight and headless, Pure Go implementation, Flexible configuration, Single container, No UI, No database, No control plane, Ansible Galaxy role, Startup order, Shared environment variables, Encrypted secrets, External secrets, Automatic image updates; they drift slightly toward the viewer. Hold five seconds."
+    }
+  ]
+}
