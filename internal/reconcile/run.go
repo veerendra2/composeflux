@@ -27,7 +27,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		healthTickerC = healthTicker.C
 	}
 
-	// nil channel blocks forever — safe to use in select when RESOURCE_PRUNE_INTERVAL is unset
+	// nil channel blocks forever — safe to use in select when RESOURCE_PRUNE_INTERVAL is 0
 	var pruneTickerC <-chan time.Time
 	if r.resourcePruneInterval != 0 {
 		pruneTicker := time.NewTicker(r.resourcePruneInterval)
