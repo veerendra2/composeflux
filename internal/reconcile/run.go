@@ -16,21 +16,21 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		slog.Error("Failed to run initial Git sync", "error", err)
 	}
 
-	gitTicker := time.NewTicker(r.gitInterval)
+	gitTicker := time.NewTicker(r.gitPollInterval)
 	defer gitTicker.Stop()
 
 	// nil channel blocks forever — safe to use in select when HEALTH_RECONCILE_INTERVAL is 0
 	var healthTickerC <-chan time.Time
-	if r.healthInterval != 0 {
-		healthTicker := time.NewTicker(r.healthInterval)
+	if r.healthReconcileInterval != 0 {
+		healthTicker := time.NewTicker(r.healthReconcileInterval)
 		defer healthTicker.Stop()
 		healthTickerC = healthTicker.C
 	}
 
-	// nil channel blocks forever — safe to use in select when PRUNE_INTERVAL is unset
+	// nil channel blocks forever — safe to use in select when RESOURCE_PRUNE_INTERVAL is 0
 	var pruneTickerC <-chan time.Time
-	if r.pruneInterval != 0 {
-		pruneTicker := time.NewTicker(r.pruneInterval)
+	if r.resourcePruneInterval != 0 {
+		pruneTicker := time.NewTicker(r.resourcePruneInterval)
 		defer pruneTicker.Stop()
 		pruneTickerC = pruneTicker.C
 	}

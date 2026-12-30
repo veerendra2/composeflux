@@ -11,7 +11,7 @@ import (
 
 var _ = DescribeTable("Config.Validate",
 	func(mutate func(*Config), expectedError string) {
-		cfg := Config{StackPath: "stacks", GitInterval: time.Minute}
+		cfg := Config{StackPath: "stacks", GitPollInterval: time.Minute}
 		mutate(&cfg)
 		err := cfg.Validate()
 		if expectedError == "" {
@@ -22,29 +22,29 @@ var _ = DescribeTable("Config.Validate",
 	},
 	Entry("minimal valid configuration", func(*Config) {}, ""),
 	Entry("all schedules enabled", func(c *Config) {
-		c.HealthInterval = time.Minute
-		c.PruneInterval = time.Hour
+		c.HealthReconcileInterval = time.Minute
+		c.ResourcePruneInterval = time.Hour
 		c.ImageUpdateSchedule = "0 3 * * 1"
 	}, ""),
-	Entry("zero Git interval", func(c *Config) { c.GitInterval = 0 }, "--git-interval must be greater than zero"),
-	Entry("negative Git interval", func(c *Config) { c.GitInterval = -time.Second }, "--git-interval must be greater than zero"),
-	Entry("negative health interval", func(c *Config) { c.HealthInterval = -time.Second }, "--health-interval must not be negative"),
-	Entry("negative prune interval", func(c *Config) { c.PruneInterval = -time.Second }, "--prune-interval must not be negative"),
+	Entry("zero Git interval", func(c *Config) { c.GitPollInterval = 0 }, "--git-poll-interval must be greater than zero"),
+	Entry("negative Git interval", func(c *Config) { c.GitPollInterval = -time.Second }, "--git-poll-interval must be greater than zero"),
+	Entry("negative health interval", func(c *Config) { c.HealthReconcileInterval = -time.Second }, "--health-reconcile-interval must not be negative"),
+	Entry("negative prune interval", func(c *Config) { c.ResourcePruneInterval = -time.Second }, "--resource-prune-interval must not be negative"),
 	Entry("invalid cron expression", func(c *Config) { c.ImageUpdateSchedule = "not a cron" }, "invalid --image-update-schedule"),
 	Entry("absolute stack path", func(c *Config) { c.StackPath = "/stacks" }, "--stack-path must be a relative path"),
 	Entry("stack path escaping the repository", func(c *Config) { c.StackPath = "../elsewhere" }, "--stack-path must not escape the repository root"),
 	Entry("nested stack path escaping the repository", func(c *Config) { c.StackPath = "stacks/../../elsewhere" }, "--stack-path must not escape the repository root"),
 	Entry("cleaned relative stack path", func(c *Config) { c.StackPath = "stacks/../other" }, ""),
-	Entry("absolute config file", func(c *Config) { c.ConfigFile = "/etc/stack.yml" }, "--config-file must be a relative path"),
-	Entry("config file escaping the stack path", func(c *Config) { c.ConfigFile = "../stack.yml" }, "--config-file must not escape the stack path"),
-	Entry("nested config file escaping the stack path", func(c *Config) { c.ConfigFile = "config/../../stack.yml" }, "--config-file must not escape the stack path"),
-	Entry("cleaned relative config file", func(c *Config) { c.ConfigFile = "config/../stack.yml" }, ""),
+	Entry("absolute config file", func(c *Config) { c.StackConfigFile = "/etc/stack.yml" }, "--stack-config-file must be a relative path"),
+	Entry("config file escaping the stack path", func(c *Config) { c.StackConfigFile = "../stack.yml" }, "--stack-config-file must not escape the stack path"),
+	Entry("nested config file escaping the stack path", func(c *Config) { c.StackConfigFile = "config/../../stack.yml" }, "--stack-config-file must not escape the stack path"),
+	Entry("cleaned relative config file", func(c *Config) { c.StackConfigFile = "config/../stack.yml" }, ""),
 )
 
 var _ = Describe("New", func() {
 	It("rejects invalid configuration", func() {
 		_, err := New(Config{}, nil, nil, nil, nil)
-		Expect(err).To(MatchError(ContainSubstring("--git-interval")))
+		Expect(err).To(MatchError(ContainSubstring("--git-poll-interval")))
 	})
 })
 
@@ -84,7 +84,7 @@ var _ = Describe("stack configuration", func() {
 	})
 
 	It("rejects a configuration file outside the stack root", func() {
-		r.configFile = "../stack.yml"
+		r.stackConfigFile = "../stack.yml"
 
 		_, _, _, err := r.loadStackConfig(f.stackRoot)
 		Expect(err).To(MatchError(ContainSubstring("outside stack root")))
@@ -110,7 +110,7 @@ var _ = Describe("stack configuration", func() {
 
 	It("rejects a configuration directory symlink escaping the stack root", func() {
 		Expect(os.Symlink(f.repo, filepath.Join(f.stackRoot, "linked"))).To(Succeed())
-		r.configFile = "linked/stack.yml"
+		r.stackConfigFile = "linked/stack.yml"
 
 		_, err := r.stackConfigPath(f.stackRoot)
 		Expect(err).To(MatchError(ContainSubstring("invalid config directory")))

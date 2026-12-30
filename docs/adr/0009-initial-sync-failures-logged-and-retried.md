@@ -1,6 +1,6 @@
 # Initial Git Sync failures are logged and retried
 
-Only failures before the reconciliation loop starts fail startup and exit: configuration validation (including absolute or escaping `STACK_PATH` and `CONFIG_FILE` paths), secrets client construction, **Deploy Key** fetch or write, Git and Docker Compose client construction, and the Docker version check. A failed initial **Git Sync** is logged at the boundary and the daemon enters its normal reconciliation loop, so **Health Reconciliation**, **Image Update**, and **Resource Prune** still run.
+Only failures before the reconciliation loop starts fail startup and exit: configuration validation (including absolute or escaping `STACK_PATH` and `STACK_CONFIG_FILE` paths), secrets client construction, **Deploy Key** fetch or write, Git and Docker Compose client construction, and the Docker version check. A failed initial **Git Sync** is logged at the boundary and the daemon enters its normal reconciliation loop, so **Health Reconciliation**, **Image Update**, and **Resource Prune** still run.
 
 Retry behavior depends on the failure:
 

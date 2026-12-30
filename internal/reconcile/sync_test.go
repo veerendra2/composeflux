@@ -285,7 +285,7 @@ var _ = Describe("GitSync", func() {
 	})
 
 	It("discards pending changes when the config file path is invalid", func() {
-		r.configFile = "../stack.yml"
+		r.stackConfigFile = "../stack.yml"
 		f.git.EXPECT().Pull(ctx).Return(change("stacks/app/compose.yml", gitrepo.ChangeActionUpdate), nil)
 		Expect(r.GitSync(ctx, true)).To(MatchError(ContainSubstring("outside stack root")))
 		Expect(r.hasPendingGitSync()).To(BeFalse())

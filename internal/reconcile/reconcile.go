@@ -15,23 +15,23 @@ import (
 )
 
 type Config struct {
-	StackPath           string        `name:"stack-path" help:"Path to compose stack directory in git repository" env:"STACK_PATH" required:"" group:"Reconciler Options:"`
-	ConfigFile          string        `name:"config-file" help:"Stack configuration file name" env:"CONFIG_FILE" default:"stack.yml" group:"Reconciler Options:"`
-	GitInterval         time.Duration `name:"git-interval" help:"Git repository polling interval" env:"GIT_INTERVAL" default:"5m" group:"Reconciler Options:"`
-	HealthInterval      time.Duration `name:"health-interval" help:"Interval for proactive stack health reconciliation. Set to 0 to disable." env:"HEALTH_RECONCILE_INTERVAL" default:"0" group:"Reconciler Options:"`
-	ImageUpdateSchedule string        `name:"image-update-schedule" help:"Cron expression for Docker image update checks, e.g. '0 3 * * 1'. Empty = disabled." env:"IMAGE_UPDATE_SCHEDULE" default:"" group:"Reconciler Options:"`
-	PruneInterval       time.Duration `name:"prune-interval" help:"Interval for periodic Docker resource pruning (images, volumes, networks, build cache). Set to 0 to disable." env:"PRUNE_INTERVAL" default:"24h" group:"Reconciler Options:"`
+	StackPath               string        `name:"stack-path" help:"Path to compose stack directory in git repository" env:"STACK_PATH" required:"" group:"Reconciler Options:"`
+	StackConfigFile         string        `name:"stack-config-file" help:"Stack configuration file name" env:"STACK_CONFIG_FILE" default:"stack.yml" group:"Reconciler Options:"`
+	GitPollInterval         time.Duration `name:"git-poll-interval" help:"Git repository polling interval" env:"GIT_POLL_INTERVAL" default:"5m" group:"Reconciler Options:"`
+	HealthReconcileInterval time.Duration `name:"health-reconcile-interval" help:"Interval for proactive stack health reconciliation. Set to 0 to disable." env:"HEALTH_RECONCILE_INTERVAL" default:"0" group:"Reconciler Options:"`
+	ImageUpdateSchedule     string        `name:"image-update-schedule" help:"Cron expression for Docker image update checks, e.g. '0 3 * * 1'. Empty = disabled." env:"IMAGE_UPDATE_SCHEDULE" default:"" group:"Reconciler Options:"`
+	ResourcePruneInterval   time.Duration `name:"resource-prune-interval" help:"Interval for periodic Docker resource pruning (images, volumes, networks, build cache). Set to 0 to disable." env:"RESOURCE_PRUNE_INTERVAL" default:"24h" group:"Reconciler Options:"`
 }
 
 func (c Config) Validate() error {
-	if c.GitInterval <= 0 {
-		return fmt.Errorf("--git-interval must be greater than zero")
+	if c.GitPollInterval <= 0 {
+		return fmt.Errorf("--git-poll-interval must be greater than zero")
 	}
-	if c.HealthInterval < 0 {
-		return fmt.Errorf("--health-interval must not be negative")
+	if c.HealthReconcileInterval < 0 {
+		return fmt.Errorf("--health-reconcile-interval must not be negative")
 	}
-	if c.PruneInterval < 0 {
-		return fmt.Errorf("--prune-interval must not be negative")
+	if c.ResourcePruneInterval < 0 {
+		return fmt.Errorf("--resource-prune-interval must not be negative")
 	}
 	if c.ImageUpdateSchedule != "" {
 		if _, err := cron.ParseStandard(c.ImageUpdateSchedule); err != nil {
@@ -41,7 +41,7 @@ func (c Config) Validate() error {
 	if err := validateRelativePath("--stack-path", "repository root", c.StackPath); err != nil {
 		return err
 	}
-	if err := validateRelativePath("--config-file", "stack path", c.ConfigFile); err != nil {
+	if err := validateRelativePath("--stack-config-file", "stack path", c.StackConfigFile); err != nil {
 		return err
 	}
 	return nil
@@ -59,13 +59,13 @@ func validateRelativePath(flag, rootDescription, value string) error {
 }
 
 type Reconciler struct {
-	configFile string
-	stackPath  string
+	stackConfigFile string
+	stackPath       string
 
-	gitInterval         time.Duration
-	healthInterval      time.Duration
-	imageUpdateSchedule string
-	pruneInterval       time.Duration
+	gitPollInterval         time.Duration
+	healthReconcileInterval time.Duration
+	imageUpdateSchedule     string
+	resourcePruneInterval   time.Duration
 
 	encClient encryptedsecrets.Client
 	extClient externalsecrets.Client
@@ -84,13 +84,13 @@ func New(cfg Config, lClient encryptedsecrets.Client, rClient externalsecrets.Cl
 		return nil, err
 	}
 	return &Reconciler{
-		configFile: cfg.ConfigFile,
-		stackPath:  cfg.StackPath,
+		stackConfigFile: cfg.StackConfigFile,
+		stackPath:       cfg.StackPath,
 
-		gitInterval:         cfg.GitInterval,
-		healthInterval:      cfg.HealthInterval,
-		imageUpdateSchedule: cfg.ImageUpdateSchedule,
-		pruneInterval:       cfg.PruneInterval,
+		gitPollInterval:         cfg.GitPollInterval,
+		healthReconcileInterval: cfg.HealthReconcileInterval,
+		imageUpdateSchedule:     cfg.ImageUpdateSchedule,
+		resourcePruneInterval:   cfg.ResourcePruneInterval,
 
 		encClient: lClient,
 		extClient: rClient,

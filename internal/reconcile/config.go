@@ -44,7 +44,7 @@ func (r *Reconciler) sourceRoots() (string, string, error) {
 
 // stackConfigPath resolves the configured path beneath the stack root.
 func (r *Reconciler) stackConfigPath(stackRoot string) (string, error) {
-	path, err := filepath.Abs(filepath.Clean(filepath.Join(stackRoot, r.configFile)))
+	path, err := filepath.Abs(filepath.Clean(filepath.Join(stackRoot, r.stackConfigFile)))
 	if err != nil {
 		return "", err
 	}
