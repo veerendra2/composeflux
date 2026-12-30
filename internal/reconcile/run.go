@@ -44,18 +44,18 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		if _, err := c.AddFunc(r.imageUpdateSchedule, func() {
 			imageCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			defer cancel()
-			slog.Debug("Running image update check", "image_update_schedule", r.imageUpdateSchedule)
+			slog.Debug("Running image update check", "cron", r.imageUpdateSchedule)
 			if err := r.UpdateImages(imageCtx); err != nil {
 				slog.Error("Failed to check image updates", "error", err)
 			}
 		}); err != nil {
-			slog.Error("Invalid image update cron schedule, image updates disabled", "image_update_schedule", r.imageUpdateSchedule, "error", err)
+			slog.Error("Invalid image update cron schedule, image updates disabled", "cron", r.imageUpdateSchedule, "error", err)
 		} else {
 			c.Start()
 			defer func() {
 				<-c.Stop().Done()
 			}()
-			slog.Debug("Image update checks scheduled", "image_update_schedule", r.imageUpdateSchedule)
+			slog.Debug("Image update checks scheduled", "cron", r.imageUpdateSchedule)
 		}
 	}
 

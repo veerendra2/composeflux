@@ -117,7 +117,7 @@ func (c *CommonConfig) InitClients(ctx context.Context) (*reconcile.Reconciler, 
 	slog.Info("Reconciler configured", "stack_path", c.Reconciler.StackPath, "stack_config_file", c.Reconciler.StackConfigFile,
 		"external_secrets_provider", externalProvider, "encrypted_secrets_provider", encryptedProvider, "git_poll_interval", c.Reconciler.GitPollInterval,
 		"health_reconcile_interval", c.Reconciler.HealthReconcileInterval, "resource_prune_interval", c.Reconciler.ResourcePruneInterval,
-		"image_update_schedule", c.Reconciler.ImageUpdateSchedule)
+		"image_update_cron", c.Reconciler.ImageUpdateSchedule)
 
 	return reconciler, cleanup, nil
 }
