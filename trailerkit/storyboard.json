@@ -58,7 +58,7 @@
       "mood": "lift",
       "caption": "Only the new stack deploys",
       "camera": "Hold near 1.02× on the full layout, easing slightly as jellyfin lands on home-01, then settle.",
-      "shows": "Both ComposeFlux instances poll Git every 5m GIT_INTERVAL: pull lines draw from the Git repository box to home-01 and home-02. home-01 redeploys only jellyfin (deployed row with Docker mark); traefik and nextcloud stay unchanged. home-02 shows 'no changes under stacks/home-02'."
+      "shows": "Both ComposeFlux instances poll Git every 5m GIT_POLL_INTERVAL: pull lines draw from the Git repository box to home-01 and home-02. home-01 redeploys only jellyfin (deployed row with Docker mark); traefik and nextcloud stay unchanged. home-02 shows 'no changes under stacks/home-02'."
     },
     {
       "at": 15,

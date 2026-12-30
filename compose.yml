@@ -7,8 +7,8 @@ services:
     environment:
       # Reconciler Configuration
       STACK_PATH: ${STACK_PATH}
-      # CONFIG_FILE: stack.yml
-      # GIT_INTERVAL: 5m
+      # STACK_CONFIG_FILE: stack.yml
+      # GIT_POLL_INTERVAL: 5m
       # IMAGE_UPDATE_SCHEDULE: ""
 
       # Local Secrets Configuration

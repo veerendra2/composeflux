@@ -73,12 +73,12 @@ The following configuration deploys every stack under `stacks/` in the repositor
 
 The mounted key must be readable by the container and must not have a passphrase. The named volume keeps the Git clone
 between restarts. If the initial sync fails, ComposeFlux logs the error and enters its reconciliation loop. Git Pull,
-Docker `List`/`Ps` stack-state, and shared secrets failures keep pending state and retry on the next `GIT_INTERVAL`; an
+Docker `List`/`Ps` stack-state, and shared secrets failures keep pending state and retry on the next `GIT_POLL_INTERVAL`; an
 unreadable or malformed `stack.yml` or invalid config path stops the pass and waits for a later Git commit. Invalid
 startup configuration and client initialization failures still stop startup.
 
 On startup, ComposeFlux deploys new, changed, unhealthy, and Drifted stacks, and skips healthy stacks whose running
-configuration matches Git. After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_INTERVAL`
+configuration matches Git. After startup, push a change under `stacks/` and ComposeFlux deploys it within `GIT_POLL_INTERVAL`
 (default `5m`).
 
 The SSH deploy key can also be fetched from an external secrets manager (Bitwarden or Infisical) by setting
@@ -138,15 +138,15 @@ beyond the shared `--log-*` flags.
 
 ### Core
 
-| Environment variable        | Flag                      | Default     | Description                                                                                                                                                                        |
-| --------------------------- | ------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GIT_REPO_URL`              | `--repo-url`              | required    | SSH URL of the Git repository.                                                                                                                                                     |
-| `STACK_PATH`                | `--stack-path`            | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                                                                      |
-| `CONFIG_FILE`               | `--config-file`           | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                                                                |
-| `GIT_INTERVAL`              | `--git-interval`          | `5m`        | Git polling interval. Must be greater than zero.                                                                                                                                   |
-| `HEALTH_RECONCILE_INTERVAL` | `--health-interval`       | `0`         | Health reconciliation interval. `0` disables it.                                                                                                                                   |
-| `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule` | empty       | Cron expression for image update checks. Empty disables it.                                                                                                                        |
-| `PRUNE_INTERVAL`            | `--prune-interval`        | `24h`       | Host-wide Docker resource prune interval. `0` disables periodic pruning; `composeflux prune` still runs on demand. See [Resource pruning](Overview.md#resource-pruning) for scope. |
+| Environment variable        | Flag                          | Default     | Description                                                                                                                                                                        |
+| --------------------------- | ----------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GIT_REPO_URL`              | `--repo-url`                  | required    | SSH URL of the Git repository.                                                                                                                                                     |
+| `STACK_PATH`                | `--stack-path`                | required    | Relative directory in the repository that contains the stacks. Must not be absolute or escape the repository.                                                                      |
+| `STACK_CONFIG_FILE`         | `--stack-config-file`         | `stack.yml` | Path of the shared stack configuration file, relative to `STACK_PATH`. Must not be absolute or escape `STACK_PATH`.                                                                |
+| `GIT_POLL_INTERVAL`         | `--git-poll-interval`         | `5m`        | Git polling interval. Must be greater than zero.                                                                                                                                   |
+| `HEALTH_RECONCILE_INTERVAL` | `--health-reconcile-interval` | `0`         | Health reconciliation interval. `0` disables it.                                                                                                                                   |
+| `IMAGE_UPDATE_SCHEDULE`     | `--image-update-schedule`     | empty       | Cron expression for image update checks. Empty disables it.                                                                                                                        |
+| `RESOURCE_PRUNE_INTERVAL`   | `--resource-prune-interval`   | `24h`       | Host-wide Docker resource prune interval. `0` disables periodic pruning; `composeflux prune` still runs on demand. See [Resource pruning](Overview.md#resource-pruning) for scope. |
 
 ### Git
 
@@ -206,7 +206,7 @@ beyond the shared `--log-*` flags.
 (including Drift), and exits non-zero when the pass fails or a Stack build/deploy fails; after a successful deploy pass
 it runs **Stack Prune**. Per-stack load failures warn and continue. `composeflux apply --force` performs a **Force
 Sync**, redeploying every non-suspended stack regardless of **Change Impact**, and runs **Stack Prune** on success.
-`composeflux prune` performs one **Resource Prune** and exits; it runs even when `PRUNE_INTERVAL=0` and requires only
+`composeflux prune` performs one **Resource Prune** and exits; it runs even when `RESOURCE_PRUNE_INTERVAL=0` and requires only
 Docker access.
 
 To run a one-shot command against a running container:
@@ -217,9 +217,9 @@ docker exec composeflux /composeflux apply --force   # redeploy every non-suspen
 docker exec composeflux /composeflux prune
 ```
 
-`composeflux run` and `composeflux apply` validate the configuration before starting. `GIT_INTERVAL` must be greater
+`composeflux run` and `composeflux apply` validate the configuration before starting. `GIT_POLL_INTERVAL` must be greater
 than zero, health and prune intervals must not be negative, a non-empty `IMAGE_UPDATE_SCHEDULE` must be a valid cron
-expression, `STACK_PATH` and `CONFIG_FILE` must be relative paths that stay inside the repository or stack path, and
+expression, `STACK_PATH` and `STACK_CONFIG_FILE` must be relative paths that stay inside the repository or stack path, and
 `GIT_DEPLOY_KEY_SECRET_REF` requires Bitwarden or Infisical credentials. Invalid values stop startup. `composeflux prune`
 takes no configuration flags beyond the shared `--log-*` flags, reads no configuration, and performs no validation.
 
@@ -240,13 +240,13 @@ services:
 
       # Git
       # GIT_BRANCH: main
-      # GIT_INTERVAL: 5m
+      # GIT_POLL_INTERVAL: 5m
       # GIT_CLONE_PATH: /opt/compose-stack
       # GIT_SSH_KEY_PATH: /.ssh/composeflux_id_rsa
       # GIT_DEPLOY_KEY_SECRET_REF: ""
 
       # Stack configuration
-      # CONFIG_FILE: stack.yml
+      # STACK_CONFIG_FILE: stack.yml
 
       # Encrypted secrets
       # AGE_PASSPHRASE: ${AGE_PASSPHRASE}
@@ -269,7 +269,7 @@ services:
       # Reconciliation and pruning
       # HEALTH_RECONCILE_INTERVAL: 5m
       # IMAGE_UPDATE_SCHEDULE: "0 3 * * *"
-      # PRUNE_INTERVAL: 24h
+      # RESOURCE_PRUNE_INTERVAL: 24h
 
       # Docker
       # REMOVE_ORPHANS: "true"
@@ -293,7 +293,7 @@ volumes:
 
 ```bash
 # Follow logs. The initial sync reports deployed stacks and any failures;
-# transient Git, Docker List/Ps, and shared secrets failures retry on GIT_INTERVAL.
+# transient Git, Docker List/Ps, and shared secrets failures retry on GIT_POLL_INTERVAL.
 docker compose logs -f
 
 # List managed containers.
@@ -309,7 +309,7 @@ Each deployed stack logs `Deployed stack` with its `reason` (`new`, `changed`, `
 
 | Symptom                                       | What to do                                                                                                    |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A change is not deployed yet                  | Git changes deploy within `GIT_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux apply` or startup/pending Git Sync. |
+| A change is not deployed yet                  | Git changes deploy within `GIT_POLL_INTERVAL`. Drift-only changes (for example a rotated external secret) need `docker exec composeflux /composeflux apply` or startup/pending Git Sync. |
 | A stack is skipped without a clear reason     | Set `LOG_LEVEL=DEBUG`. Suspended and excluded stacks are logged at debug level.                               |
 | `compose project name ... must match ...`     | Remove `name:` from the Compose file, or make it equal to the stack directory name.                           |
 | `knownhosts: key is unknown`                  | See [Trust a self-hosted Git host](how-to-guides/GithubDeployKeys.md#trust-a-self-hosted-git-host).           |

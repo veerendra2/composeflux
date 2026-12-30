@@ -9,7 +9,7 @@ ComposeFlux reconciles the Docker stacks located under a path (`STACK_PATH`) in 
 deploy key. It is standalone: there is no central management service, UI, or database. Managing stacks on a host
 therefore means running ComposeFlux on that host and pointing `STACK_PATH` at the directory that holds those stacks.
 
-On startup, when a Git update is detected every `GIT_INTERVAL`, on pending retries, and during `composeflux apply`,
+On startup, when a Git update is detected every `GIT_POLL_INTERVAL`, on pending retries, and during `composeflux apply`,
 ComposeFlux:
 
 1. Pulls the Git repository.
@@ -92,8 +92,8 @@ removed, and its named volumes are kept. This also applies to suspended stacks.
 ## Stack configuration
 
 An optional `stack.yml` in `STACK_PATH` controls deployment order and defines environment variables shared by all
-stacks. The file name is configurable with `CONFIG_FILE` and is resolved relative to `STACK_PATH`. Both `STACK_PATH`
-and `CONFIG_FILE` must be relative paths that stay inside the repository or stack path; absolute or `..`-escaping
+stacks. The file name is configurable with `STACK_CONFIG_FILE` and is resolved relative to `STACK_PATH`. Both `STACK_PATH`
+and `STACK_CONFIG_FILE` must be relative paths that stay inside the repository or stack path; absolute or `..`-escaping
 values fail startup validation, while symlinks are checked at runtime.
 
 ```yaml
@@ -109,7 +109,7 @@ envs:
 - `startup_order` lists stacks that must deploy first. The remaining stacks deploy afterwards in no guaranteed order.
 - `envs` are available for Compose interpolation in every stack.
 - Names in `startup_order` must match directory names. Unknown names are reported in the log and skipped.
-- A missing `stack.yml` is allowed. A malformed or unreadable file, or an invalid `CONFIG_FILE` path, stops the
+- A missing `stack.yml` is allowed. A malformed or unreadable file, or an invalid `STACK_CONFIG_FILE` path, stops the
   current reconciliation pass and is not retried on the next Git tick; it recovers when a later Git commit fixes it.
 
 ## Background Operations
@@ -141,9 +141,9 @@ running, the next invocation is skipped.
 
 ### Resource pruning
 
-`PRUNE_INTERVAL` defaults to `24h`. Set it to `0` to disable periodic pruning.
+`RESOURCE_PRUNE_INTERVAL` defaults to `24h`. Set it to `0` to disable periodic pruning.
 
-For an immediate **Resource Prune**, run `composeflux prune`. It runs even when `PRUNE_INTERVAL=0`, requires only Docker
+For an immediate **Resource Prune**, run `composeflux prune`. It runs even when `RESOURCE_PRUNE_INTERVAL=0`, requires only Docker
 access, and uses the same scope as periodic pruning.
 
 !!! warning "Pruning applies to the whole Docker host"

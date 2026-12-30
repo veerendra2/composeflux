@@ -49,7 +49,7 @@ var _ = Describe("Run", func() {
 
 	It("keeps running after a failed initial sync and retries it on the next Git tick", func() {
 		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
-		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		r := f.reconciler(func(r *Reconciler) { r.gitPollInterval = tick })
 		retried := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, errors.New("network down"))
 		f.git.EXPECT().Pull(gomock.Any()).DoAndReturn(func(context.Context) ([]gitrepo.FileChange, error) {
@@ -77,7 +77,7 @@ var _ = Describe("Run", func() {
 		f.docker.EXPECT().Ps(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, name string) ([]api.ContainerSummary, error) {
 			return f.upToDate(name), nil
 		}).AnyTimes()
-		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		r := f.reconciler(func(r *Reconciler) { r.gitPollInterval = tick })
 		deployed := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil).Times(2)
 		f.git.EXPECT().HasUpdates(gomock.Any()).Return(false, "", "", nil).AnyTimes()
@@ -100,9 +100,9 @@ var _ = Describe("Run", func() {
 
 	It("still runs health reconciliation and pruning after a failed initial sync", func() {
 		r := f.reconciler(func(r *Reconciler) {
-			r.gitInterval = time.Hour
-			r.healthInterval = tick
-			r.pruneInterval = tick
+			r.gitPollInterval = time.Hour
+			r.healthReconcileInterval = tick
+			r.resourcePruneInterval = tick
 		})
 		healthChecked := make(chan struct{}, 1)
 		pruned := make(chan struct{}, 1)
@@ -121,7 +121,7 @@ var _ = Describe("Run", func() {
 
 	It("deploys a drifted stack on startup", func() {
 		f.running(map[string][]api.ContainerSummary{"app": {managedContainer("web", "stale")}})
-		r := f.reconciler(func(r *Reconciler) { r.gitInterval = time.Hour })
+		r := f.reconciler(func(r *Reconciler) { r.gitPollInterval = time.Hour })
 		deployed := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
 		f.docker.EXPECT().Up(gomock.Any(), named("app")).DoAndReturn(func(context.Context, *types.Project) error {
@@ -135,7 +135,7 @@ var _ = Describe("Run", func() {
 
 	It("skips matching stacks on startup", func() {
 		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
-		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		r := f.reconciler(func(r *Reconciler) { r.gitPollInterval = tick })
 		checked := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
 		f.git.EXPECT().HasUpdates(gomock.Any()).DoAndReturn(func(context.Context) (bool, string, string, error) {
@@ -149,7 +149,7 @@ var _ = Describe("Run", func() {
 
 	It("syncs when Git has updates and retries pending syncs without fetching", func() {
 		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
-		r := f.reconciler(func(r *Reconciler) { r.gitInterval = tick })
+		r := f.reconciler(func(r *Reconciler) { r.gitPollInterval = tick })
 		deployed := make(chan struct{}, 1)
 		gomock.InOrder(
 			f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil),
@@ -172,9 +172,9 @@ var _ = Describe("Run", func() {
 	It("runs health reconciliation and resource pruning on their intervals", func() {
 		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		r := f.reconciler(func(r *Reconciler) {
-			r.gitInterval = time.Hour
-			r.healthInterval = tick
-			r.pruneInterval = tick
+			r.gitPollInterval = time.Hour
+			r.healthReconcileInterval = tick
+			r.resourcePruneInterval = tick
 		})
 		pruned := make(chan struct{}, 1)
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
@@ -186,9 +186,9 @@ var _ = Describe("Run", func() {
 
 	It("keeps running when periodic health and prune passes fail", func() {
 		r := f.reconciler(func(r *Reconciler) {
-			r.gitInterval = time.Hour
-			r.healthInterval = tick
-			r.pruneInterval = tick
+			r.gitPollInterval = time.Hour
+			r.healthReconcileInterval = tick
+			r.resourcePruneInterval = tick
 		})
 		var failures atomic.Int32
 		f.git.EXPECT().Pull(gomock.Any()).Return(nil, nil)
@@ -214,7 +214,7 @@ var _ = Describe("Run", func() {
 	It("runs image updates on the cron schedule and survives failed checks", func() {
 		f.running(map[string][]api.ContainerSummary{"app": f.upToDate("app")})
 		r := f.reconciler(f.withExternalSecrets, func(r *Reconciler) {
-			r.gitInterval = time.Hour
+			r.gitPollInterval = time.Hour
 			r.imageUpdateSchedule = "@every 1s"
 		})
 		checked := make(chan struct{}, 1)

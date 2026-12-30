@@ -47,7 +47,7 @@ func newFixture() *fixture {
 
 // reconciler builds a reconciler without secret providers unless they are passed explicitly.
 func (f *fixture) reconciler(options ...func(*Reconciler)) *Reconciler {
-	r, err := New(Config{StackPath: "stacks", ConfigFile: "stack.yml", GitInterval: time.Minute}, nil, nil, f.git, f.docker)
+	r, err := New(Config{StackPath: "stacks", StackConfigFile: "stack.yml", GitPollInterval: time.Minute}, nil, nil, f.git, f.docker)
 	Expect(err).NotTo(HaveOccurred())
 	for _, option := range options {
 		option(r)

@@ -64,7 +64,7 @@ Do not reopen these without a new requirement or concrete conflict. Larger decis
 - **Keep it small**: no folder restructuring, speculative abstractions, cosmetic refactors, or splitting functions only to shorten them.
 - **Surgical diffs**: preserve existing behavior and CLI contracts.
 - **Retries**: keep the existing pending-Git retry. No new retry queue or persistence without approval (ADR 0002).
-- **Validate before side effects**: require `GIT_INTERVAL > 0`, nonnegative health/prune intervals, and a valid image-update cron before initializing clients.
+- **Validate before side effects**: require `GIT_POLL_INTERVAL > 0`, nonnegative health/prune intervals, and a valid image-update cron before initializing clients.
 - **Cron lifecycle**: skip overlapping image-update jobs; wait for active jobs before `Run` returns and clients close; recheck cancellation after taking the reconciliation mutex.
 - **SDK limits**: Bitwarden calls take no context, and the Infisical constructor context does not bound individual requests. Do not claim request deadlines or wrap blocking calls in abandoned goroutines.
 - **Dependency boundaries**: keep missing in-repository bind sources so Git deletions match; do not track external host paths. Directory-secret caching must avoid repeated decryption but still reapply cached values to every source-load environment that visits the directory.
