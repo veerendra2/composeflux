@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,12 +27,40 @@ type CommonConfig struct {
 	DockerCompose    dockercompose.Config    `embed:"" group:"Docker Compose Options:"`
 }
 
+// removedEnvVars maps renamed environment variables to their replacements.
+var removedEnvVars = []struct {
+	oldName string
+	newName string
+}{
+	{oldName: "CONFIG_FILE", newName: "STACK_CONFIG_FILE"},
+	{oldName: "GIT_INTERVAL", newName: "GIT_POLL_INTERVAL"},
+	{oldName: "PRUNE_INTERVAL", newName: "RESOURCE_PRUNE_INTERVAL"},
+}
+
 // Validate checks shared configuration before initializing clients.
 func (c *CommonConfig) Validate() error {
+	if err := rejectRemovedEnvVars(); err != nil {
+		return err
+	}
 	if c.Source.DeployKeySecretRef != "" && !c.ExternalSecrets.Configured() {
 		return fmt.Errorf("--deploy-key-secret-ref requires Bitwarden or Infisical credentials")
 	}
 	return c.Reconciler.Validate()
+}
+
+// rejectRemovedEnvVars fails startup when a removed variable is still set,
+// preventing stale configuration from silently falling back to defaults.
+func rejectRemovedEnvVars() error {
+	var problems []string
+	for _, v := range removedEnvVars {
+		if _, ok := os.LookupEnv(v.oldName); ok {
+			problems = append(problems, fmt.Sprintf("%s was removed; use %s instead", v.oldName, v.newName))
+		}
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("%s", strings.Join(problems, "; "))
+	}
+	return nil
 }
 
 // InitClients initializes all required clients (secrets, git, docker, reconciler)

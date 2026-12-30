@@ -136,6 +136,18 @@ Every option has an environment variable and a command-line flag, except `--forc
 no environment variable. Other configuration flags apply to both `run` and `apply`; `prune` takes no configuration flags
 beyond the shared `--log-*` flags.
 
+### Removed names
+
+The following names were renamed without aliases. Removed environment variables are rejected at startup so stale
+configuration cannot silently fall back to defaults.
+
+| Removed environment variable | Replacement environment variable | Removed flag             | Replacement flag              |
+| ---------------------------- | -------------------------------- | ------------------------ | ----------------------------- |
+| `CONFIG_FILE`                | `STACK_CONFIG_FILE`              | `--config-file`          | `--stack-config-file`         |
+| `GIT_INTERVAL`               | `GIT_POLL_INTERVAL`              | `--git-interval`         | `--git-poll-interval`         |
+| `PRUNE_INTERVAL`             | `RESOURCE_PRUNE_INTERVAL`        | `--prune-interval`       | `--resource-prune-interval`   |
+| —                            | `HEALTH_RECONCILE_INTERVAL`      | `--health-interval`      | `--health-reconcile-interval` |
+
 ### Core
 
 | Environment variable        | Flag                          | Default     | Description                                                                                                                                                                        |
